@@ -11,7 +11,7 @@
 ![Redis](https://img.shields.io/badge/Redis-8-DC382D)
 ![Prometheus](https://img.shields.io/badge/Prometheus-Monitoring-E6522C)
 ![Grafana](https://img.shields.io/badge/Grafana-Observability-F46800)
-![Tests](https://img.shields.io/badge/Tests-557_passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-566_passing-brightgreen)
 
 ## Overview
 
@@ -23,7 +23,8 @@ The application combines a FastAPI REST API, a React frontend,
 PostgreSQL persistence, JWT authentication, Redis-backed rate
 limiting, automated testing, containerized backend deployment,
 an Nginx reverse proxy with traffic protection, and
-Prometheus and Grafana for application observability.
+Prometheus and Grafana for application observability,
+with Alertmanager for automated operational notifications.
 
 ## Features
 
@@ -98,6 +99,14 @@ Prometheus and Grafana for application observability.
 - Version-controlled Grafana dashboard with 10 panels
 - Real-time monitoring with a 15-second scrape interval
 - Low-cardinality metric labels without user identifiers
+- Preinitialized rate limit counters across seven bounded scopes
+- 17 automated Prometheus alert rules
+- Application, infrastructure, backup, and recovery alerting
+- Alertmanager email notifications through authenticated SMTP
+- Severity-based notification routing and grouping
+- Critical alert inhibition of matching warning alerts
+- Firing and resolved notification support
+- Isolated automated monitoring and alerting tests
 - Structured JSON application and Nginx access logging
 - End-to-end request ID correlation
 - Concurrent request context isolation
@@ -169,6 +178,9 @@ Prometheus and Grafana for application observability.
 | Web Server | Nginx |
 | Metrics | Prometheus, prometheus-client |
 | Observability | Grafana, PromQL |
+| Alerting | Prometheus alert rules, Alertmanager |
+| Notifications | SMTP, STARTTLS |
+| Monitoring Testing | promtool, amtool, Python |
 | Logging | Python logging, ContextVar, JSON, Nginx |
 | CI | GitHub Actions |
 | Deployment | Bash, Python, rsync, flock |
@@ -196,6 +208,8 @@ flowchart TD
     I -->|Authenticated metrics scrape| E
     J[Grafana] -->|PromQL queries| I
     I --> K[Node Exporter]
+    I -->|Firing and resolved alerts| L[Alertmanager]
+    L -->|Authenticated SMTP with STARTTLS| M[Email Notifications]
 ```
 
 Nginx serves the compiled React application and forwards requests
@@ -231,6 +245,17 @@ latency, authentication outcomes, and rate limiting events.
 Nginx blocks access to the application metrics endpoint.
 Prometheus and Grafana are managed separately from the application
 stack and are bound to localhost in the current deployment.
+
+Prometheus evaluates application, infrastructure, backup,
+and recovery alert rules every 15 seconds.
+
+Alertmanager receives alerts through the monitoring Docker
+network, groups notifications by alert name, component,
+and severity, and sends email notifications through SMTP.
+
+Matching critical memory and disk alerts inhibit redundant
+warning notifications. Alertmanager is bound to localhost,
+and SMTP credentials are mounted from a protected host file.
 
 ## Database Relationships
 
@@ -329,6 +354,23 @@ LabManager/
 │   │   └── labmanager-logging.conf
 │   ├── grafana/
 │   │   └── labmanager-dashboard.json
+│   ├── prometheus/
+│   │   ├── rules/
+│   │   │   ├── application-alerts.yml
+│   │   │   ├── infrastructure-alerts.yml
+│   │   │   └── backup-alerts.yml
+│   │   └── tests/
+│   │       ├── application-alerts.test.yml
+│   │       ├── infrastructure-alerts.test.yml
+│   │       └── backup-alerts.test.yml
+│   ├── alertmanager/
+│   │   ├── alertmanager.yml
+│   │   ├── compose.yaml
+│   │   └── tests/
+│   │       ├── build-test-config.py
+│   │       ├── test-inhibition.py
+│   │       ├── test-inhibition.sh
+│   │       └── test-routing.sh
 │   ├── redis/
 │   │   └── users.acl (generated, ignored by Git)
 │   └── scripts/
@@ -337,7 +379,9 @@ LabManager/
 │       ├── test-redis-integration.sh
 │       ├── test-postgresql-integration.sh
 │       ├── test-e2e.sh
-│       └── test-e2e-all.sh
+│       ├── test-e2e-all.sh
+│       ├── test-prometheus-alerts.sh
+│       └── test-alertmanager.sh
 ├── migrations/
 │   └── versions/
 ├── tests/
@@ -650,14 +694,31 @@ direct backend tunnel rather than the Nginx API prefix.
 
 | Test suite | Passing tests | Measured coverage |
 |---|---:|---:|
-| Backend | 229 | 100% |
+| Backend | 238 | 100% |
 | Redis integration | 16 | Not measured separately |
 | PostgreSQL integration | 35 | Not measured separately |
 | Frontend | 212 | 100% |
 | Playwright E2E | 65 | Not measured separately |
-| Total | 557 | |
+| Total | 566 | |
 
-These results describe the latest verified local test runs.
+These results describe the latest verified local test runs
+for each application test suite.
+
+Monitoring and alerting tests are reported separately:
+
+| Monitoring verification | Result |
+|---|---:|
+| Prometheus alert rules | 17 validated |
+| Prometheus test scenarios | 114 passed |
+| Prometheus alert assertions | 166 passed |
+| Alertmanager routing tests | 19 passed |
+| Alertmanager inhibition tests | 10 passed |
+
+Prometheus assertions are included within the test scenarios
+and are not counted as additional independent tests.
+
+Monitoring tests are not included in the 566 application
+test total or application source code coverage.
 
 Coverage measures the configured application source files.
 It does not guarantee the absence of defects.
@@ -1181,7 +1242,7 @@ The existing required CI job names are preserved.
 
 #### Verified Local Results
 
-The latest local regression completed successfully:
+The E2E implementation phase local regression completed successfully:
 
 | Verification | Result |
 |---|---|
@@ -1289,6 +1350,35 @@ Docker image preparation and browser test execution.
 
 The existing Backend Tests and Frontend Tests and Build
 job names are preserved for branch protection compatibility.
+
+### Monitoring and Alerting Pipeline
+
+The Monitoring and Alerting Tests job runs independently
+of the backend and frontend jobs.
+
+- Use Python 3.12 and Docker on the Ubuntu CI runner
+- Validate Prometheus alert rule syntax
+- Execute all Prometheus alert rule test scenarios
+- Validate Alertmanager configuration
+- Verify severity-based and default notification routing
+- Execute isolated Alertmanager inhibition tests
+- Verify test container isolation and resource cleanup
+- Use digest-pinned Prometheus and Alertmanager images
+- Enforce a ten-minute job timeout
+
+Run the monitoring test suites locally:
+
+```bash
+sudo bash deploy/scripts/test-prometheus-alerts.sh
+sudo bash deploy/scripts/test-alertmanager.sh
+```
+
+The automated monitoring tests do not require production
+credentials, production databases, or live SMTP access.
+
+Both monitoring test scripts have passed locally.
+Execution of the new monitoring job in GitHub Actions
+has not yet been verified.
 
 The current pipeline provides continuous integration.
 Production deployment is manually initiated and is not
@@ -1706,7 +1796,9 @@ Replace user and server with your SSH connection details.
   rejected directly by Nginx.
 - Authentication outcome metrics exclude attempts rejected
   before credential evaluation.
-- Event-specific metric series appear after the first event.
+- Most event-specific metric series appear after the first event.
+- Rate limit rejection and error counters are initialized at zero
+  across seven bounded scopes, providing 14 initial metric series.
 - No data does not necessarily mean zero events or a healthy service.
 - Prometheus increase() can produce fractional estimates.
 - P95 latency is estimated from histogram buckets.
@@ -1715,8 +1807,349 @@ Replace user and server with your SSH connection details.
 - Privileged Docker users can access container credentials.
 - Dashboard thresholds are initial visual indicators,
   not validated service-level objectives.
-- Automated alerting and comprehensive load testing
-  are not implemented.
+- Comprehensive performance and load testing is not implemented.
+- Alert thresholds are initial operational thresholds, not
+  validated service-level objectives.
+
+## Automated Monitoring and Alerting
+
+LabManager uses Prometheus alert rules and Alertmanager
+to provide automated operational email notifications.
+
+### Alerting Architecture
+
+```mermaid
+flowchart TD
+    API[LabManager API] --> P[Prometheus]
+    NE[Node Exporter] --> P
+    B[Backup and Restore Metrics] --> NE
+    P --> R[17 Alert Rules]
+    R --> AM[Alertmanager]
+    AM --> SMTP[Gmail SMTP with STARTTLS]
+    SMTP --> E[Operational Email Notifications]
+    P --> G[Grafana Dashboards]
+```
+
+The three alert rule groups are evaluated every 15 seconds.
+
+### Application Alerts
+
+| Alert | Condition | Duration | Severity |
+|---|---|---|---|
+| LabManagerAPIDown | API scrape fails or target is absent | 1m | Critical |
+| LabManagerHighErrorRate | HTTP 5xx rate above 5% | 5m | Warning |
+| LabManagerHighLatency | Estimated P95 latency above 1 second | 5m | Warning |
+| LabManagerRateLimiterBackendError | Counter increase above zero over 5m | No additional delay | Critical |
+
+Error rate and latency alerts use five-minute windows
+and require an estimated minimum of 20 requests.
+
+Metrics endpoint requests are excluded from these calculations.
+
+Rate limiter counters are initialized across the following scopes:
+
+- register-global
+- register
+- login-global
+- login
+- update-email
+- update-password
+- other
+
+Unexpected scopes are grouped under other to limit cardinality.
+
+### Infrastructure Alerts
+
+| Alert | Condition | Duration | Severity |
+|---|---|---|---|
+| LabManagerNodeExporterDown | Scrape fails or target is absent | 1m | Critical |
+| LabManagerHighCPUUsage | Average CPU usage above 85% | 10m | Warning |
+| LabManagerHighMemoryUsage | Memory usage above 85% | 5m | Warning |
+| LabManagerCriticalMemoryUsage | Memory usage above 95% | 2m | Critical |
+| LabManagerLowDiskSpace | Available space below 20% | 5m | Warning |
+| LabManagerCriticalDiskSpace | Available space below 10% | 2m | Critical |
+| LabManagerTextfileCollectorError | Collector error above zero | 2m | Warning |
+
+CPU utilization uses a five-minute rate averaged across cores.
+
+Memory utilization is calculated using MemAvailable and MemTotal.
+
+Disk alerts monitor ext4 and vfat filesystems mounted at
+/, /boot, and /boot/efi in the current deployment.
+
+### Backup and Recovery Alerts
+
+| Alert | Condition | Duration | Severity |
+|---|---|---|---|
+| LabManagerBackupFailed | Latest backup failed | 1m | Critical |
+| LabManagerBackupStale | Last successful backup older than 26h | 5m | Critical |
+| LabManagerRestoreFailed | Latest restore verification failed | 1m | Critical |
+| LabManagerRestoreStale | Last successful restore verification older than 8 days | 5m | Critical |
+| LabManagerBackupMetricsMissing | Required backup metrics absent | 5m | Warning |
+| LabManagerRestoreMetricsMissing | Required restore metrics absent | 5m | Warning |
+
+Missing-metric alerts require a reachable Node Exporter
+and evaluate required success and timestamp metrics
+independently for each monitored instance.
+
+### Notification Routing
+
+Alertmanager groups notifications by alertname, component,
+and severity.
+
+| Route | Group wait | Group interval | Repeat interval |
+|---|---|---|---|
+| Critical | 10s | 1m | 1h |
+| Warning | 30s | 5m | 12h |
+| Default | 30s | 5m | 12h |
+
+All routes currently use the same email receiver.
+
+Resolved notifications are enabled.
+
+Notification timing depends on rule evaluation, alert
+grouping, SMTP availability, and delivery latency.
+
+### Alert Inhibition
+
+Critical memory alerts inhibit matching memory warnings
+when job and instance labels are equal.
+
+Critical disk alerts inhibit matching disk warnings when
+job, instance, device, mountpoint, and fstype are equal.
+
+Warnings on unrelated instances or filesystems remain active.
+
+Inhibition suppresses redundant notifications rather than
+removing the underlying Prometheus alert rules.
+
+### Alertmanager Deployment
+
+The version-controlled deployment files are:
+
+```text
+deploy/alertmanager/compose.yaml
+deploy/alertmanager/alertmanager.yml
+```
+
+The configuration template contains placeholder email
+addresses and does not contain production credentials.
+
+The current deployment uses Alertmanager 0.35.1 with a
+digest-pinned container image.
+
+Production configuration and SMTP credentials are stored
+outside the repository:
+
+| Host path | Ownership | Permissions |
+|---|---|---|
+| /etc/labmanager-alerting/alertmanager.yml | root:65534 | 0440 |
+| /etc/labmanager-alerting/secrets/smtp-password | 65534:65534 | 0400 |
+
+Protect the parent directories with root-only permissions.
+
+Render the configuration template with the intended sender,
+SMTP username, and recipient addresses.
+
+For Gmail, configure an app password on an eligible account
+with two-step verification enabled.
+
+Store the app password in the protected credential file
+without printing it or committing it to Git.
+
+SMTP authentication uses smtp.gmail.com on port 587,
+with STARTTLS required.
+
+The container deployment includes:
+
+- Non-root UID and GID 65534
+- Read-only root filesystem
+- All Linux capabilities dropped
+- No-new-privileges enabled
+- Read-only configuration and credential mounts
+- Persistent Alertmanager data volume
+- Localhost-only published port 9093
+- External monitoring_default Docker network
+- 256 MiB memory limit
+- One CPU limit
+- 128 PID limit
+- Readiness health check
+- Bounded Docker JSON log rotation
+- Disabled Alertmanager clustering
+
+After preparing the protected configuration and credential
+files, validate the Compose configuration and start the service:
+
+```bash
+sudo docker compose -f deploy/alertmanager/compose.yaml config --quiet
+
+sudo docker compose -f deploy/alertmanager/compose.yaml up -d --wait
+```
+
+### Prometheus Alerting Integration
+
+The version-controlled alert rules are stored under:
+
+```text
+deploy/prometheus/rules/
+```
+
+Install the three rule files under:
+
+```text
+/etc/labmanager-monitoring/rules/
+```
+
+The current deployment uses root-owned rule files with
+0444 permissions and a 0755 rules directory.
+
+Merge the following top-level settings into the existing
+Prometheus configuration:
+
+```yaml
+rule_files:
+  - /etc/prometheus/rules/application-alerts.yml
+  - /etc/prometheus/rules/infrastructure-alerts.yml
+  - /etc/prometheus/rules/backup-alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['labmanager-alertmanager:9093']
+```
+
+Add the following read-only bind mount to the existing
+Prometheus service:
+
+```yaml
+volumes:
+  - type: bind
+    source: /etc/labmanager-monitoring/rules
+    target: /etc/prometheus/rules
+    read_only: true
+```
+
+The current deployment uses Prometheus 3.15.1 with a
+digest-pinned image and the following configuration file:
+
+```text
+/etc/labmanager-monitoring/prometheus.candidate.yml
+```
+
+Preserve existing scrape jobs, metrics credentials,
+network attachments, and persistent storage.
+
+Back up and validate the complete configuration before
+applying changes through the monitoring stack manager.
+
+Prometheus and Alertmanager must share the monitoring
+network. The dedicated LabManager metrics network remains
+separate from the notification network.
+
+Do not remove the Prometheus persistent data volume.
+
+### Alerting Verification
+
+Check service health and active rules:
+
+```bash
+curl -fsS 127.0.0.1:9090/-/healthy
+curl -fsS 127.0.0.1:9093/-/healthy
+curl -fsS 127.0.0.1:9090/api/v1/rules
+curl -fsS 127.0.0.1:9090/api/v1/alertmanagers
+curl -fsS 127.0.0.1:9093/api/v2/alerts
+```
+
+The production integration was verified on December 3, 2026:
+
+- All 17 permanent alert rules loaded successfully.
+- All three Prometheus scrape targets were UP.
+- Existing historical Prometheus metrics remained accessible.
+- Alertmanager was discovered successfully.
+- A temporary synthetic Prometheus alert was triggered.
+- The firing email notification was received.
+- The alert condition was disabled and resolved.
+- The resolved email notification was received.
+- Prometheus notification errors and dropped notifications
+  remained at zero during the test.
+- Configuration reloads did not restart Prometheus.
+- Temporary test files were removed.
+- Original configuration and rule checksums were preserved.
+- All 14 initialized rate limit metric series were collected
+  after the updated API image was deployed.
+
+The synthetic test verified the notification chain without
+intentionally stopping production services.
+
+### Automated Alerting Tests
+
+Run the isolated test suites from the repository root:
+
+```bash
+sudo bash deploy/scripts/test-prometheus-alerts.sh
+sudo bash deploy/scripts/test-alertmanager.sh
+```
+
+Verified local results:
+
+- 17 validated Prometheus alert rules
+- 114 Prometheus test scenarios
+- 166 Prometheus alert assertions
+- 19 Alertmanager routing tests
+- 10 Alertmanager inhibition tests
+
+Tests use digest-pinned images and isolated containers.
+
+No production SMTP credentials or live email delivery
+are required by the automated test suites.
+
+### Alerting Rollback
+
+Before changing the monitoring stack, preserve the existing
+Prometheus configuration, Compose definition, image reference,
+and rule files.
+
+If the integration fails:
+
+1. Restore the previous Prometheus configuration and mounts.
+2. Validate the restored configuration using promtool.
+3. Apply the previous monitoring stack definition.
+4. Preserve the existing Prometheus data volume.
+5. Verify scrape targets, historical metrics, and service health.
+6. Stop Alertmanager separately if notification delivery
+   must be disabled.
+
+Do not use docker compose down -v for rollback.
+
+For a failed API metrics deployment, restore the previously
+verified API image and recreate only the API service.
+
+The current API deployment has no database schema changes.
+
+### Alerting Limitations
+
+- Prometheus cannot deliver alerts when Prometheus itself
+  is unavailable.
+- The current deployment uses a single Alertmanager instance
+  without high availability or notification failover.
+- Server, network, DNS, or SMTP outages may prevent email delivery.
+- Prometheus scrape availability does not guarantee complete
+  application, PostgreSQL, or Redis readiness.
+- Rate limiter backend alerts depend on application requests
+  that encounter backend errors.
+- Errors before the first successful metrics scrape may be missed.
+- Counter resets and scrape gaps can affect rate calculations.
+- Average CPU utilization can hide individual saturated cores.
+- Disk monitoring is limited to the configured filesystems.
+- Backup metric writer failures may leave previous metrics
+  visible until a stale or missing-metric condition is detected.
+- The synthetic production test does not prove every real
+  failure scenario or notification delivery under outages.
+- Alertmanager HTTP access is restricted by deployment
+  networking, not application-level authentication.
+- Production Docker administrators can access mounted secrets.
+- Automated remediation and escalation policies are not implemented.
+- Monitoring thresholds require further validation under load.
 
 ## Structured Logging and Request Correlation
 
@@ -1897,7 +2330,7 @@ The structured logging implementation was verified through:
 - Production security regression checks
 - Prometheus and Grafana availability checks
 
-The latest verified automated test results include 229 backend
+The E2E phase regression results include 229 backend
 tests, 16 Redis integration tests, 35 PostgreSQL integration
 tests, 212 frontend tests, and 65 Playwright E2E tests,
 for a total of 557 passing automated tests.
@@ -2687,7 +3120,9 @@ Preserve required logs separately before rollback.
 - [x] Dedicated internal monitoring network
 - [x] Version-controlled Grafana dashboard
 - [x] Live HTTP and rate limiting metrics verification
-- [ ] Automated monitoring alerts and notifications
+- [x] Automated monitoring alerts and notifications
+- [x] Severity-based Alertmanager routing and inhibition
+- [x] Automated Prometheus and Alertmanager test suites
 - [ ] Performance and load testing
 - [x] Structured logging and request correlation
 - [x] Structured Nginx access logging

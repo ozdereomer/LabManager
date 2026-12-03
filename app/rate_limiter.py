@@ -7,7 +7,7 @@ from redis.exceptions import RedisError
 
 from app.auth import SECRET_KEY
 from app.redis_client import get_redis_client
-from app.metrics import metrics
+from app.metrics import RATE_LIMIT_SCOPES, metrics
 
 
 logger = logging.getLogger("labmanager")
@@ -60,11 +60,9 @@ def enforce_rate_limit(
     if limit <= 0 or window_seconds <= 0:
         raise ValueError("Rate limit settings must be positive")
 
-    metric_scope = scope if scope in {
-        "register-global", "register",
-        "login-global", "login",
-        "update-email", "update-password",
-    } else "other"
+    metric_scope = (
+        scope if scope in RATE_LIMIT_SCOPES else "other"
+    )
 
     key = build_rate_limit_key(scope, identifier)
 

@@ -1,0 +1,373 @@
+rule_files:
+  - ../rules/application-alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: API remains healthy
+    interval: 15s
+    input_series:
+      - series: 'up{job="labmanager",instance="labmanager-api:8000"}'
+        values: '1+0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerAPIDown
+        exp_alerts: []
+
+  - name: Short API outage does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="labmanager",instance="labmanager-api:8000"}'
+        values: '0+0x2'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: LabManagerAPIDown
+        exp_alerts: []
+
+  - name: Sustained API outage triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="labmanager",instance="labmanager-api:8000"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerAPIDown
+        exp_alerts:
+          - exp_labels:
+              job: labmanager
+              instance: labmanager-api:8000
+              severity: critical
+              component: api
+            exp_annotations:
+              summary: "LabManager API metrics endpoint is unavailable"
+              description: "Prometheus cannot scrape the LabManager API."
+
+  - name: Missing API target triggers critical alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerAPIDown
+        exp_alerts:
+          - exp_labels:
+              job: labmanager
+              severity: critical
+              component: api
+            exp_annotations:
+              summary: "LabManager API metrics endpoint is unavailable"
+              description: "Prometheus cannot scrape the LabManager API."
+
+  - name: API recovery resolves critical alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="labmanager",instance="labmanager-api:8000"}'
+        values: '0 0 0 0 0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerAPIDown
+        exp_alerts:
+          - exp_labels:
+              job: labmanager
+              instance: labmanager-api:8000
+              severity: critical
+              component: api
+            exp_annotations:
+              summary: "LabManager API metrics endpoint is unavailable"
+              description: "Prometheus cannot scrape the LabManager API."
+      - eval_time: 1m15s
+        alertname: LabManagerAPIDown
+        exp_alerts: []
+
+  - name: Healthy HTTP traffic does not trigger error alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="200"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighErrorRate
+        exp_alerts: []
+
+  - name: HTTP error rate below threshold
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="200"}'
+        values: '0+96x40'
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="500"}'
+        values: '0+4x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighErrorRate
+        exp_alerts: []
+
+  - name: HTTP error rate exactly at threshold
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="200"}'
+        values: '0+95x40'
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="500"}'
+        values: '0+5x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighErrorRate
+        exp_alerts: []
+
+  - name: Sustained high HTTP error rate triggers warning
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="200"}'
+        values: '0+90x40'
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="500"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: api
+            exp_annotations:
+              summary: "LabManager HTTP error rate is high"
+              description: "HTTP 5xx error rate exceeds 5 percent with sufficient request volume."
+
+  - name: Low traffic prevents noisy HTTP error alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="500"}'
+        values: '0+0x9 1+0x9 2+0x9 3+0x9 4'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighErrorRate
+        exp_alerts: []
+
+  - name: Short high HTTP error rate does not trigger warning
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="200"}'
+        values: '0+90x12'
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="500"}'
+        values: '0+10x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LabManagerHighErrorRate
+        exp_alerts: []
+
+  - name: Metrics endpoint errors are excluded
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/equipment",status="200"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_requests_total{job="labmanager",method="GET",route="/metrics",status="500"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighErrorRate
+        exp_alerts: []
+
+  - name: Normal API latency does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="0.5"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="1.0"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="2.5"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="+Inf"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_count{job="labmanager",method="GET",route="/equipment"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighLatency
+        exp_alerts: []
+
+  - name: Sustained high API latency triggers warning
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="0.5"}'
+        values: '0+10x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="1.0"}'
+        values: '0+50x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="2.5"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="+Inf"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_count{job="labmanager",method="GET",route="/equipment"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighLatency
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: api
+            exp_annotations:
+              summary: "LabManager API response latency is high"
+              description: "The 95th percentile API response time exceeds one second."
+
+  - name: Low traffic prevents noisy latency alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="0.5"}'
+        values: '0+0x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="1.0"}'
+        values: '0+0x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="2.5"}'
+        values: '0+0.5x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="+Inf"}'
+        values: '0+0.5x40'
+      - series: 'labmanager_http_request_duration_seconds_count{job="labmanager",method="GET",route="/equipment"}'
+        values: '0+0.5x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighLatency
+        exp_alerts: []
+
+  - name: Short high latency does not trigger warning
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="0.5"}'
+        values: '0+10x12'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="1.0"}'
+        values: '0+50x12'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="2.5"}'
+        values: '0+100x12'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="+Inf"}'
+        values: '0+100x12'
+      - series: 'labmanager_http_request_duration_seconds_count{job="labmanager",method="GET",route="/equipment"}'
+        values: '0+100x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LabManagerHighLatency
+        exp_alerts: []
+
+  - name: Missing traffic does not trigger latency alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighLatency
+        exp_alerts: []
+
+  - name: Metrics endpoint latency is excluded
+    interval: 15s
+    input_series:
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="0.5"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="1.0"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="2.5"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/equipment",le="+Inf"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_count{job="labmanager",method="GET",route="/equipment"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/metrics",le="0.5"}'
+        values: '0+0x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/metrics",le="1.0"}'
+        values: '0+0x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/metrics",le="2.5"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_bucket{job="labmanager",method="GET",route="/metrics",le="+Inf"}'
+        values: '0+100x40'
+      - series: 'labmanager_http_request_duration_seconds_count{job="labmanager",method="GET",route="/metrics"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighLatency
+        exp_alerts: []
+
+  - name: Redis backend remains healthy
+    interval: 15s
+    input_series:
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="login"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts: []
+
+  - name: First Redis backend error triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="login"}'
+        values: '0+0x20 1+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: redis
+            exp_annotations:
+              summary: "LabManager rate limiter backend error detected"
+              description: "The application recorded a rate limiter backend error within the last five minutes."
+
+  - name: Multiple Redis error scopes produce one alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="login"}'
+        values: '0+0x20 1+0x19'
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="register"}'
+        values: '0+0x20 2+0x19'
+    alert_rule_test:
+      - eval_time: 5m15s
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: redis
+            exp_annotations:
+              summary: "LabManager rate limiter backend error detected"
+              description: "The application recorded a rate limiter backend error within the last five minutes."
+
+  - name: Constant Redis error counter does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="login"}'
+        values: '5+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts: []
+
+  - name: Redis error counter reset does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="login"}'
+        values: '5+0x20 0+0x19'
+    alert_rule_test:
+      - eval_time: 5m15s
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts: []
+
+  - name: Missing Redis error metric does not trigger alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts: []
+
+  - name: Redis backend alert resolves after error window
+    interval: 15s
+    input_series:
+      - series: 'labmanager_rate_limit_errors_total{job="labmanager",scope="login"}'
+        values: '0+0x20 1+0x39'
+    alert_rule_test:
+      - eval_time: 5m15s
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: redis
+            exp_annotations:
+              summary: "LabManager rate limiter backend error detected"
+              description: "The application recorded a rate limiter backend error within the last five minutes."
+      - eval_time: 11m
+        alertname: LabManagerRateLimiterBackendError
+        exp_alerts: []

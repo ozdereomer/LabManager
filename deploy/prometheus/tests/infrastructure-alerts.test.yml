@@ -1,0 +1,752 @@
+rule_files:
+  - ../rules/infrastructure-alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: Node Exporter remains healthy
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerNodeExporterDown
+        exp_alerts: []
+
+  - name: Short Node Exporter outage does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x2'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: LabManagerNodeExporterDown
+        exp_alerts: []
+
+  - name: Sustained Node Exporter outage triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerNodeExporterDown
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Node Exporter is unavailable"
+              description: "Prometheus cannot scrape Node Exporter."
+
+  - name: Missing Node Exporter target triggers critical alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerNodeExporterDown
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Node Exporter is unavailable"
+              description: "Prometheus cannot scrape Node Exporter."
+
+  - name: Node Exporter recovery resolves alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0 0 0 0 0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerNodeExporterDown
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Node Exporter is unavailable"
+              description: "Prometheus cannot scrape Node Exporter."
+      - eval_time: 1m15s
+        alertname: LabManagerNodeExporterDown
+        exp_alerts: []
+
+  - name: Normal CPU usage remains healthy
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="0"}'
+        values: '0+10.5x60'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts: []
+
+  - name: CPU usage below threshold does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="0"}'
+        values: '0+3x60'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts: []
+
+  - name: Short high CPU usage does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="0"}'
+        values: '0+1.5x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts: []
+
+  - name: Sustained high CPU usage triggers warning
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="0"}'
+        values: '0+1.5x60'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts:
+          - exp_labels:
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server CPU usage is high"
+              description: "Average CPU usage exceeds 85 percent."
+
+  - name: CPU usage is averaged across cores
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="0"}'
+        values: '0+1.5x60'
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="1"}'
+        values: '0+13.5x60'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts: []
+
+  - name: CPU recovery resolves warning
+    interval: 15s
+    input_series:
+      - series: 'node_cpu_seconds_total{job="node-exporter",instance="node-exporter:9100",mode="idle",cpu="0"}'
+        values: '0+1.5x60 100.5+10.5x23'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts:
+          - exp_labels:
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server CPU usage is high"
+              description: "Average CPU usage exceeds 85 percent."
+      - eval_time: 21m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts: []
+
+  - name: Missing CPU metrics do not trigger CPU warning
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LabManagerHighCPUUsage
+        exp_alerts: []
+
+  - name: Normal memory usage remains healthy
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '9600000000+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Memory usage exactly at warning threshold
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '2400000000+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Short high memory usage does not trigger warning
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1600000000+0x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Sustained high memory usage triggers warning
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1600000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is high"
+              description: "Memory usage exceeds 85 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Memory usage exactly at critical threshold
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '800000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is high"
+              description: "Memory usage exceeds 85 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Short critical memory usage does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '320000000+0x40'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Critical memory usage triggers critical alert first
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '320000000+0x40'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is critical"
+              description: "Memory usage exceeds 95 percent."
+
+  - name: Sustained critical memory usage triggers both alerts
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '320000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is high"
+              description: "Memory usage exceeds 85 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is critical"
+              description: "Memory usage exceeds 95 percent."
+
+  - name: Memory recovery resolves both alerts
+    interval: 15s
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '16000000000+0x40'
+      - series: 'node_memory_MemAvailable_bytes{job="node-exporter",instance="node-exporter:9100"}'
+        values: '320000000+0x20 9600000000+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is high"
+              description: "Memory usage exceeds 85 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Server memory usage is critical"
+              description: "Memory usage exceeds 95 percent."
+      - eval_time: 5m15s
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Missing memory metrics do not trigger memory alerts
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalMemoryUsage
+        exp_alerts: []
+
+  - name: Normal disk space remains healthy
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '70000000000+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Disk space exactly at warning threshold
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '20000000000+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Short low disk space does not trigger warning
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '15000000000+0x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Sustained low disk space triggers warning
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '15000000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is low"
+              description: "Available filesystem space is below 20 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Disk space exactly at critical threshold
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '10000000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is low"
+              description: "Available filesystem space is below 20 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Short critical disk space does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '5000000000+0x40'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Critical disk space triggers critical alert first
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '5000000000+0x40'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is critical"
+              description: "Available filesystem space is below 10 percent."
+
+  - name: Sustained critical disk space triggers both alerts
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '5000000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is low"
+              description: "Available filesystem space is below 20 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is critical"
+              description: "Available filesystem space is below 10 percent."
+
+  - name: Disk space recovery resolves both alerts
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/",fstype="ext4",device="/dev/mapper/ubuntu--vg-ubuntu--lv"}'
+        values: '5000000000+0x20 70000000000+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is low"
+              description: "Available filesystem space is below 20 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/"
+              fstype: "ext4"
+              device: "/dev/mapper/ubuntu--vg-ubuntu--lv"
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is critical"
+              description: "Available filesystem space is below 10 percent."
+      - eval_time: 5m15s
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Boot partition low disk space triggers warning
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/boot",fstype="ext4",device="/dev/nvme0n1p2"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/boot",fstype="ext4",device="/dev/nvme0n1p2"}'
+        values: '15000000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/boot"
+              fstype: "ext4"
+              device: "/dev/nvme0n1p2"
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is low"
+              description: "Available filesystem space is below 20 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: EFI partition low disk space triggers warning
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/boot/efi",fstype="vfat",device="/dev/nvme0n1p1"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/boot/efi",fstype="vfat",device="/dev/nvme0n1p1"}'
+        values: '15000000000+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              job: "node-exporter"
+              instance: "node-exporter:9100"
+              mountpoint: "/boot/efi"
+              fstype: "vfat"
+              device: "/dev/nvme0n1p1"
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Server disk space is low"
+              description: "Available filesystem space is below 20 percent."
+      - eval_time: 5m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Temporary filesystem is excluded from disk alerts
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/run",fstype="tmpfs",device="tmpfs"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/run",fstype="tmpfs",device="tmpfs"}'
+        values: '1000000000+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Unmonitored mountpoint is excluded from disk alerts
+    interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/mnt/test",fstype="ext4",device="/dev/test"}'
+        values: '100000000000+0x40'
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="node-exporter:9100",mountpoint="/mnt/test",fstype="ext4",device="/dev/test"}'
+        values: '1000000000+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Missing filesystem metrics do not trigger disk alerts
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerLowDiskSpace
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LabManagerCriticalDiskSpace
+        exp_alerts: []
+
+  - name: Textfile collector remains healthy
+    interval: 15s
+    input_series:
+      - series: 'node_textfile_scrape_error{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerTextfileCollectorError
+        exp_alerts: []
+
+  - name: Short textfile collector error does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'node_textfile_scrape_error{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerTextfileCollectorError
+        exp_alerts: []
+
+  - name: Sustained textfile collector error triggers warning
+    interval: 15s
+    input_series:
+      - series: 'node_textfile_scrape_error{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerTextfileCollectorError
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Node Exporter textfile collector error"
+              description: "Node Exporter failed to collect one or more textfile metrics."
+
+  - name: Textfile collector recovery resolves warning
+    interval: 15s
+    input_series:
+      - series: 'node_textfile_scrape_error{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x8 0+0x11'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerTextfileCollectorError
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: infrastructure
+            exp_annotations:
+              summary: "Node Exporter textfile collector error"
+              description: "Node Exporter failed to collect one or more textfile metrics."
+      - eval_time: 2m15s
+        alertname: LabManagerTextfileCollectorError
+        exp_alerts: []
+
+  - name: Missing textfile collector metric does not trigger alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerTextfileCollectorError
+        exp_alerts: []

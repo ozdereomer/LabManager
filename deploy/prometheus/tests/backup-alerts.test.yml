@@ -1,0 +1,764 @@
+rule_files:
+  - ../rules/backup-alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+
+  - name: Successful database backup remains healthy
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupFailed
+        exp_alerts: []
+
+  - name: Short backup failure does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x2'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: LabManagerBackupFailed
+        exp_alerts: []
+
+  - name: Sustained backup failure triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerBackupFailed
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup failed"
+              description: "The most recent database backup operation failed."
+
+  - name: Successful backup resolves failure alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x4 1+0x15'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerBackupFailed
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup failed"
+              description: "The most recent database backup operation failed."
+      - eval_time: 1m15s
+        alertname: LabManagerBackupFailed
+        exp_alerts: []
+
+  - name: Missing backup success metric does not trigger failure alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupFailed
+        exp_alerts: []
+
+  - name: Backup failure after successful operation triggers alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x4 0+0x15'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerBackupFailed
+        exp_alerts: []
+      - eval_time: 2m15s
+        alertname: LabManagerBackupFailed
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup failed"
+              description: "The most recent database backup operation failed."
+
+  - name: Recent database backup remains healthy
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-86400+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+
+  - name: Backup age exactly at 26 hour threshold
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-93600+0x40'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+
+  - name: Short overdue backup does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-97200+0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+
+  - name: Sustained overdue backup triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-97200+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup is overdue"
+              description: "No successful database backup has been recorded within the last 26 hours."
+
+  - name: Backup age crosses threshold over time
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-93540+0x40'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+      - eval_time: 6m15s
+        alertname: LabManagerBackupStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup is overdue"
+              description: "No successful database backup has been recorded within the last 26 hours."
+
+  - name: New successful backup resolves overdue alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-97200+0x20 315+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup is overdue"
+              description: "No successful database backup has been recorded within the last 26 hours."
+      - eval_time: 5m15s
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+
+  - name: Missing backup timestamp does not trigger stale alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+
+  - name: Zero backup timestamp eventually triggers stale alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x6300'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+      - eval_time: 26h5m
+        alertname: LabManagerBackupStale
+        exp_alerts: []
+      - eval_time: 26h5m15s
+        alertname: LabManagerBackupStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: backup
+            exp_annotations:
+              summary: "LabManager database backup is overdue"
+              description: "No successful database backup has been recorded within the last 26 hours."
+
+  - name: Successful restore verification remains healthy
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreFailed
+        exp_alerts: []
+
+  - name: Short restore failure does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x2'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: LabManagerRestoreFailed
+        exp_alerts: []
+
+  - name: Sustained restore failure triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerRestoreFailed
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification failed"
+              description: "The most recent database restore verification failed."
+
+  - name: Successful restore resolves failure alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x4 1+0x15'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerRestoreFailed
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification failed"
+              description: "The most recent database restore verification failed."
+      - eval_time: 1m15s
+        alertname: LabManagerRestoreFailed
+        exp_alerts: []
+
+  - name: Missing restore success metric does not trigger failure alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreFailed
+        exp_alerts: []
+
+  - name: Restore failure after successful operation triggers alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x4 0+0x15'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LabManagerRestoreFailed
+        exp_alerts: []
+      - eval_time: 2m15s
+        alertname: LabManagerRestoreFailed
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification failed"
+              description: "The most recent database restore verification failed."
+
+  - name: Recent restore verification remains healthy
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-604800+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+
+  - name: Restore age exactly at eight day threshold
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-691200+0x40'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+
+  - name: Short overdue restore does not trigger alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-777600+0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+
+  - name: Sustained overdue restore triggers critical alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-777600+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification is overdue"
+              description: "No successful restore verification has been recorded within the last eight days."
+
+  - name: Restore age crosses threshold over time
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-691140+0x40'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+      - eval_time: 6m15s
+        alertname: LabManagerRestoreStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification is overdue"
+              description: "No successful restore verification has been recorded within the last eight days."
+
+  - name: New successful restore resolves overdue alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '-777600+0x20 315+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification is overdue"
+              description: "No successful restore verification has been recorded within the last eight days."
+      - eval_time: 5m15s
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+
+  - name: Missing restore timestamp does not trigger stale alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+
+  - name: Zero restore timestamp eventually triggers stale alert
+    interval: 15s
+    input_series:
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x46120'
+    alert_rule_test:
+      - eval_time: 192h
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+      - eval_time: 192h5m
+        alertname: LabManagerRestoreStale
+        exp_alerts: []
+      - eval_time: 192h5m15s
+        alertname: LabManagerRestoreStale
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: critical
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore verification is overdue"
+              description: "No successful restore verification has been recorded within the last eight days."
+
+  - name: All required backup metrics are present
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts: []
+
+  - name: Missing backup success metric triggers warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: backup
+            exp_annotations:
+              summary: "LabManager backup metrics are missing"
+              description: "Node Exporter is reachable but required backup metrics are missing."
+
+  - name: Missing backup timestamp metric triggers warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: backup
+            exp_annotations:
+              summary: "LabManager backup metrics are missing"
+              description: "Node Exporter is reachable but required backup metrics are missing."
+
+  - name: Both missing backup metrics trigger one warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: backup
+            exp_annotations:
+              summary: "LabManager backup metrics are missing"
+              description: "Node Exporter is reachable but required backup metrics are missing."
+
+  - name: Short missing backup metrics do not trigger warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts: []
+
+  - name: Node Exporter down suppresses missing backup alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts: []
+
+  - name: Absent Node Exporter suppresses missing backup alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts: []
+
+  - name: Recovered backup metrics resolve warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '_ _x20 1+0x19'
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '_ _x20 315+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: backup
+            exp_annotations:
+              summary: "LabManager backup metrics are missing"
+              description: "Node Exporter is reachable but required backup metrics are missing."
+      - eval_time: 5m15s
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts: []
+
+  - name: Failed backup metric is not considered missing
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts: []
+
+  - name: Other instance does not hide missing backup metrics
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'up{job="node-exporter",instance="other-node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_success{job="node-exporter",instance="other-node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_backup_last_success_timestamp_seconds{job="node-exporter",instance="other-node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: backup
+            exp_annotations:
+              summary: "LabManager backup metrics are missing"
+              description: "Node Exporter is reachable but required backup metrics are missing."
+
+  - name: All required restore metrics are present
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts: []
+
+  - name: Missing restore success metric triggers warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore metrics are missing"
+              description: "Node Exporter is reachable but required restore verification metrics are missing."
+
+  - name: Missing restore timestamp metric triggers warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore metrics are missing"
+              description: "Node Exporter is reachable but required restore verification metrics are missing."
+
+  - name: Both missing restore metrics trigger one warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore metrics are missing"
+              description: "Node Exporter is reachable but required restore verification metrics are missing."
+
+  - name: Short missing restore metrics do not trigger warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts: []
+
+  - name: Node Exporter down suppresses missing restore alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts: []
+
+  - name: Absent Node Exporter suppresses missing restore alert
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts: []
+
+  - name: Recovered restore metrics resolve warning
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '_ _x20 1+0x19'
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '_ _x20 315+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore metrics are missing"
+              description: "Node Exporter is reachable but required restore verification metrics are missing."
+      - eval_time: 5m15s
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts: []
+
+  - name: Failed restore metric is not considered missing
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_success{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts: []
+
+  - name: Other instance does not hide missing restore metrics
+    interval: 15s
+    input_series:
+      - series: 'up{job="node-exporter",instance="node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'up{job="node-exporter",instance="other-node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_success{job="node-exporter",instance="other-node-exporter:9100"}'
+        values: '1+0x40'
+      - series: 'labmanager_restore_last_success_timestamp_seconds{job="node-exporter",instance="other-node-exporter:9100"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabManagerRestoreMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              instance: node-exporter:9100
+              severity: warning
+              component: restore
+            exp_annotations:
+              summary: "LabManager restore metrics are missing"
+              description: "Node Exporter is reachable but required restore verification metrics are missing."

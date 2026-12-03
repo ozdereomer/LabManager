@@ -1,0 +1,105 @@
+groups:
+  - name: labmanager-infrastructure
+    interval: 15s
+    rules:
+      - alert: LabManagerNodeExporterDown
+        expr: |
+          up{job="node-exporter"} == 0
+          or absent(up{job="node-exporter"})
+        for: 1m
+        labels:
+          severity: critical
+          component: infrastructure
+        annotations:
+          summary: "Node Exporter is unavailable"
+          description: "Prometheus cannot scrape Node Exporter."
+
+      - alert: LabManagerHighCPUUsage
+        expr: |
+          100 * (
+            1 - avg by (instance) (
+              rate(node_cpu_seconds_total{job="node-exporter",mode="idle"}[5m])
+            )
+          ) > 85
+        for: 10m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "Server CPU usage is high"
+          description: "Average CPU usage exceeds 85 percent."
+
+      - alert: LabManagerHighMemoryUsage
+        expr: |
+          100 * (
+            1 -
+            node_memory_MemAvailable_bytes{job="node-exporter"}
+            /
+            node_memory_MemTotal_bytes{job="node-exporter"}
+          ) > 85
+        for: 5m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "Server memory usage is high"
+          description: "Memory usage exceeds 85 percent."
+
+      - alert: LabManagerCriticalMemoryUsage
+        expr: |
+          100 * (
+            1 -
+            node_memory_MemAvailable_bytes{job="node-exporter"}
+            /
+            node_memory_MemTotal_bytes{job="node-exporter"}
+          ) > 95
+        for: 2m
+        labels:
+          severity: critical
+          component: infrastructure
+        annotations:
+          summary: "Server memory usage is critical"
+          description: "Memory usage exceeds 95 percent."
+
+      - alert: LabManagerLowDiskSpace
+        expr: |
+          (
+            100 *
+            node_filesystem_avail_bytes{job="node-exporter",mountpoint=~"/|/boot|/boot/efi",fstype=~"ext4|vfat"}
+            /
+            node_filesystem_size_bytes{job="node-exporter",mountpoint=~"/|/boot|/boot/efi",fstype=~"ext4|vfat"}
+          ) < 20
+        for: 5m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "Server disk space is low"
+          description: "Available filesystem space is below 20 percent."
+
+      - alert: LabManagerCriticalDiskSpace
+        expr: |
+          (
+            100 *
+            node_filesystem_avail_bytes{job="node-exporter",mountpoint=~"/|/boot|/boot/efi",fstype=~"ext4|vfat"}
+            /
+            node_filesystem_size_bytes{job="node-exporter",mountpoint=~"/|/boot|/boot/efi",fstype=~"ext4|vfat"}
+          ) < 10
+        for: 2m
+        labels:
+          severity: critical
+          component: infrastructure
+        annotations:
+          summary: "Server disk space is critical"
+          description: "Available filesystem space is below 10 percent."
+
+      - alert: LabManagerTextfileCollectorError
+        expr: |
+          node_textfile_scrape_error{job="node-exporter"} > 0
+        for: 2m
+        labels:
+          severity: warning
+          component: infrastructure
+        annotations:
+          summary: "Node Exporter textfile collector error"
+          description: "Node Exporter failed to collect one or more textfile metrics."

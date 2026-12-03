@@ -1,0 +1,62 @@
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'labmanager@example.com'
+  smtp_auth_username: 'labmanager@example.com'
+  smtp_auth_password_file: '/run/secrets/smtp-password'
+  smtp_require_tls: true
+
+route:
+  receiver: 'gmail-notifications'
+  group_by:
+    - alertname
+    - component
+    - severity
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+
+  routes:
+    - receiver: 'gmail-notifications'
+      matchers:
+        - 'severity="critical"'
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 1h
+
+    - receiver: 'gmail-notifications'
+      matchers:
+        - 'severity="warning"'
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+
+inhibit_rules:
+  - source_matchers:
+      - 'alertname="LabManagerCriticalMemoryUsage"'
+      - 'severity="critical"'
+    target_matchers:
+      - 'alertname="LabManagerHighMemoryUsage"'
+      - 'severity="warning"'
+    equal:
+      - job
+      - instance
+
+  - source_matchers:
+      - 'alertname="LabManagerCriticalDiskSpace"'
+      - 'severity="critical"'
+    target_matchers:
+      - 'alertname="LabManagerLowDiskSpace"'
+      - 'severity="warning"'
+    equal:
+      - job
+      - instance
+      - device
+      - mountpoint
+      - fstype
+
+receivers:
+  - name: 'gmail-notifications'
+    email_configs:
+      - to: 'labmanager@example.com'
+        send_resolved: true
