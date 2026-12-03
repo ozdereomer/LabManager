@@ -1,0 +1,60 @@
+groups:
+  - name: labmanager-application
+    interval: 15s
+    rules:
+      - alert: LabManagerAPIDown
+        expr: |
+          up{job="labmanager"} == 0
+          or absent(up{job="labmanager"})
+        for: 1m
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "LabManager API metrics endpoint is unavailable"
+          description: "Prometheus cannot scrape the LabManager API."
+
+      - alert: LabManagerHighErrorRate
+        expr: |
+          (
+            sum(rate(labmanager_http_requests_total{job="labmanager",status=~"5..",route!="/metrics"}[5m]))
+            /
+            sum(rate(labmanager_http_requests_total{job="labmanager",route!="/metrics"}[5m]))
+          ) > 0.05
+          and
+          sum(increase(labmanager_http_requests_total{job="labmanager",route!="/metrics"}[5m])) >= 20
+        for: 5m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: "LabManager HTTP error rate is high"
+          description: "HTTP 5xx error rate exceeds 5 percent with sufficient request volume."
+
+      - alert: LabManagerHighLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(labmanager_http_request_duration_seconds_bucket{job="labmanager",route!="/metrics"}[5m])
+            )
+          ) > 1
+          and
+          sum(increase(labmanager_http_request_duration_seconds_count{job="labmanager",route!="/metrics"}[5m])) >= 20
+        for: 5m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: "LabManager API response latency is high"
+          description: "The 95th percentile API response time exceeds one second."
+
+      - alert: LabManagerRateLimiterBackendError
+        expr: |
+          sum(increase(labmanager_rate_limit_errors_total{job="labmanager"}[5m])) > 0
+        labels:
+          severity: critical
+          component: redis
+        annotations:
+          summary: "LabManager rate limiter backend error detected"
+          description: "The application recorded a rate limiter backend error within the last five minutes."

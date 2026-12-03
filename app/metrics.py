@@ -6,6 +6,17 @@ from prometheus_client import (
 )
 
 
+RATE_LIMIT_SCOPES = (
+    "register-global",
+    "register",
+    "login-global",
+    "login",
+    "update-email",
+    "update-password",
+    "other",
+)
+
+
 class ApplicationMetrics:
     def __init__(self):
         self.registry = CollectorRegistry()
@@ -48,6 +59,10 @@ class ApplicationMetrics:
             ["scope"],
             registry=self.registry,
         )
+
+        for scope in RATE_LIMIT_SCOPES:
+            self.rate_limit_rejections.labels(scope=scope)
+            self.rate_limit_errors.labels(scope=scope)
 
         self.authentication_attempts = Counter(
             "labmanager_authentication_attempts_total",

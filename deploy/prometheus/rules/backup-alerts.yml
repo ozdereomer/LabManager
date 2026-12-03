@@ -1,0 +1,93 @@
+groups:
+  - name: labmanager-backup-recovery
+    interval: 15s
+    rules:
+      - alert: LabManagerBackupFailed
+        expr: |
+          labmanager_backup_success{job="node-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: backup
+        annotations:
+          summary: "LabManager database backup failed"
+          description: "The most recent database backup operation failed."
+
+      - alert: LabManagerBackupStale
+        expr: |
+          time() -
+          labmanager_backup_last_success_timestamp_seconds{job="node-exporter"}
+          > 93600
+        for: 5m
+        labels:
+          severity: critical
+          component: backup
+        annotations:
+          summary: "LabManager database backup is overdue"
+          description: "No successful database backup has been recorded within the last 26 hours."
+
+      - alert: LabManagerRestoreFailed
+        expr: |
+          labmanager_restore_success{job="node-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: restore
+        annotations:
+          summary: "LabManager restore verification failed"
+          description: "The most recent database restore verification failed."
+
+      - alert: LabManagerRestoreStale
+        expr: |
+          time() -
+          labmanager_restore_last_success_timestamp_seconds{job="node-exporter"}
+          > 691200
+        for: 5m
+        labels:
+          severity: critical
+          component: restore
+        annotations:
+          summary: "LabManager restore verification is overdue"
+          description: "No successful restore verification has been recorded within the last eight days."
+
+      - alert: LabManagerBackupMetricsMissing
+        expr: |
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            labmanager_backup_success{job="node-exporter"}
+          )
+          or
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            labmanager_backup_last_success_timestamp_seconds{job="node-exporter"}
+          )
+        for: 5m
+        labels:
+          severity: warning
+          component: backup
+        annotations:
+          summary: "LabManager backup metrics are missing"
+          description: "Node Exporter is reachable but required backup metrics are missing."
+
+      - alert: LabManagerRestoreMetricsMissing
+        expr: |
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            labmanager_restore_success{job="node-exporter"}
+          )
+          or
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            labmanager_restore_last_success_timestamp_seconds{job="node-exporter"}
+          )
+        for: 5m
+        labels:
+          severity: warning
+          component: restore
+        annotations:
+          summary: "LabManager restore metrics are missing"
+          description: "Node Exporter is reachable but required restore verification metrics are missing."

@@ -1,0 +1,78 @@
+name: labmanager-alerting
+
+services:
+  alertmanager:
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    container_name: labmanager-alertmanager
+
+    restart: unless-stopped
+
+    user: "65534:65534"
+
+    read_only: true
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+      - --web.listen-address=0.0.0.0:9093
+
+    ports:
+      - "127.0.0.1:9093:9093"
+
+    volumes:
+      - type: bind
+        source: /etc/labmanager-alerting/alertmanager.yml
+        target: /etc/alertmanager/alertmanager.yml
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: /etc/labmanager-alerting/secrets/smtp-password
+        target: /run/secrets/smtp-password
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - alertmanager_data:/alertmanager
+
+    networks:
+      - monitoring
+
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+
+    healthcheck:
+      test:
+        - CMD
+        - /bin/wget
+        - -q
+        - -O
+        - /dev/null
+        - 127.0.0.1:9093/-/ready
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  alertmanager_data:
+
+networks:
+  monitoring:
+    external: true
+    name: monitoring_default
