@@ -11,7 +11,10 @@
 ![Redis](https://img.shields.io/badge/Redis-8-DC382D)
 ![Prometheus](https://img.shields.io/badge/Prometheus-Monitoring-E6522C)
 ![Grafana](https://img.shields.io/badge/Grafana-Observability-F46800)
-![Tests](https://img.shields.io/badge/Tests-566_passing-brightgreen)
+
+
+**v1.0.0 is under review.** See the [release checklist](docs/release-readiness.md)
+and [deployment and recovery gates](docs/release-runbook.md) before making production changes.
 
 ## Overview
 
@@ -100,8 +103,8 @@ with Alertmanager for automated operational notifications.
 - Real-time monitoring with a 15-second scrape interval
 - Low-cardinality metric labels without user identifiers
 - Preinitialized rate limit counters across seven bounded scopes
-- 17 automated Prometheus alert rules
-- Application, infrastructure, backup, and recovery alerting
+- 23 automated Prometheus alert rules
+- Application, infrastructure, backup, recovery, and TLS certificate alerting
 - Alertmanager email notifications through authenticated SMTP
 - Severity-based notification routing and grouping
 - Critical alert inhibition of matching warning alerts
@@ -668,7 +671,7 @@ npm ci
 npm run dev
 ```
 
-The development server uses port `3002` and proxies `/api`
+The development server binds to `127.0.0.1:3002` and proxies `/api`
 requests to the backend.
 
 ### API Documentation
@@ -690,7 +693,7 @@ direct backend tunnel rather than the Nginx API prefix.
 
 ## Automated Testing
 
-### Latest Verified Test Results
+### Historical results from separate runs
 
 | Test suite | Passing tests | Measured coverage |
 |---|---:|---:|
@@ -708,9 +711,9 @@ Monitoring and alerting tests are reported separately:
 
 | Monitoring verification | Result |
 |---|---:|
-| Prometheus alert rules | 17 validated |
-| Prometheus test scenarios | 114 passed |
-| Prometheus alert assertions | 166 passed |
+| Prometheus alert rules | 23 validated |
+| Prometheus test scenarios | 143 passed |
+| Prometheus alert assertions | 217 passed |
 | Alertmanager routing tests | 19 passed |
 | Alertmanager inhibition tests | 10 passed |
 
@@ -982,7 +985,7 @@ integration tests.
 A PostgreSQL integration test failure causes the backend
 CI job to fail.
 
-#### Verified Local Results
+#### Historical Local Results
 
 | Verification | Result |
 |---|---|
@@ -1240,7 +1243,7 @@ CI report artifacts have a seven-day retention period.
 
 The existing required CI job names are preserved.
 
-#### Verified Local Results
+#### Historical Local Results
 
 The E2E implementation phase local regression completed successfully:
 
@@ -1377,8 +1380,12 @@ The automated monitoring tests do not require production
 credentials, production databases, or live SMTP access.
 
 Both monitoring test scripts have passed locally.
-Execution of the new monitoring job in GitHub Actions
-has not yet been verified.
+The updated Prometheus suite passed 143 scenarios and
+217 alert assertions using the production security-verified
+image on December 8, 2026.
+
+Remote GitHub Actions execution of the newly added
+certificate alert tests has not yet been verified.
 
 The current pipeline provides continuous integration.
 Production deployment is manually initiated and is not
@@ -1738,6 +1745,21 @@ without removing its persistent volume.
 Verify that the Prometheus targets page reports the
 labmanager job as UP.
 
+### Secure Node Exporter Integration
+
+The current production monitoring deployment uses
+Node Exporter 1.13.1 and Prometheus 3.16.0.
+
+Prometheus scrapes Node Exporter over HTTPS using
+mutual TLS with separate server and client certificates.
+
+The existing LabManager API metrics job remains separate
+and uses bearer-token authentication.
+
+See [Node Exporter and TLS Security](docs/node-exporter-tls-security.md)
+for deployment details, container hardening, certificate
+monitoring, and operational limitations.
+
 ### Grafana Dashboard
 
 The dashboard definition is stored at:
@@ -1892,6 +1914,32 @@ Missing-metric alerts require a reachable Node Exporter
 and evaluate required success and timestamp metrics
 independently for each monitored instance.
 
+### TLS Certificate Security Alerts
+
+| Alert | Condition | Severity |
+|---|---|---|
+| LabManagerTLSCertificateExpiringSoon | Server or client certificate nearing expiration | Warning |
+| LabManagerTLSCAExpiringSoon | CA certificate nearing expiration | Warning |
+| LabManagerTLSCertificateInvalid | Certificate validation fails | Critical |
+| LabManagerTLSCertificateCheckFailed | Certificate metric collection fails | Critical |
+| LabManagerTLSCertificateCheckStale | Certificate check is overdue | Warning |
+| LabManagerTLSCertificateMetricsMissing | Required certificate metrics absent | Critical |
+
+Node Exporter 1.13.1 uses mutual TLS authentication
+for its Prometheus scrape connection.
+
+A hardened systemd service validates certificate files
+and publishes eight metric series through the Node Exporter
+textfile collector.
+
+The persistent timer runs daily at 05:00 Europe/Istanbul.
+
+Certificate renewal is currently manual.
+
+See [Node Exporter and TLS Security](docs/node-exporter-tls-security.md)
+for security architecture, alert thresholds, certificate management,
+operational procedures, verified results, and limitations.
+
 ### Notification Routing
 
 Alertmanager groups notifications by alertname, component,
@@ -1994,7 +2042,7 @@ The version-controlled alert rules are stored under:
 deploy/prometheus/rules/
 ```
 
-Install the three rule files under:
+Install the four rule files under:
 
 ```text
 /etc/labmanager-monitoring/rules/
@@ -2011,6 +2059,7 @@ rule_files:
   - /etc/prometheus/rules/application-alerts.yml
   - /etc/prometheus/rules/infrastructure-alerts.yml
   - /etc/prometheus/rules/backup-alerts.yml
+  - /etc/prometheus/rules/certificate-alerts.yml
 
 alerting:
   alertmanagers:
@@ -2029,11 +2078,12 @@ volumes:
     read_only: true
 ```
 
-The current deployment uses Prometheus 3.15.1 with a
-digest-pinned image and the following configuration file:
+The current deployment uses Prometheus 3.16.0 with a
+locally built security-verified image and the following
+configuration file:
 
 ```text
-/etc/labmanager-monitoring/prometheus.candidate.yml
+/etc/labmanager-monitoring/prometheus.mtls.candidate.yml
 ```
 
 Preserve existing scrape jobs, metrics credentials,
@@ -2081,6 +2131,26 @@ The production integration was verified on December 3, 2026:
 The synthetic test verified the notification chain without
 intentionally stopping production services.
 
+The certificate security integration was verified on
+December 8, 2026:
+
+- All 23 permanent alert rules loaded successfully.
+- All 23 alert rules reported healthy and inactive.
+- All three Prometheus scrape targets were UP.
+- All eight certificate metric series were available.
+- All three certificates passed validation.
+- All 14 isolated certificate collector tests passed.
+- All 29 certificate alert scenarios passed.
+- All 51 certificate alert assertions passed.
+- All six certificate notification routes were verified.
+- The certificate timer was enabled and active.
+- No textfile collector errors were detected.
+- Prometheus configuration reload succeeded without a restart.
+- No active alerts were present at verification time.
+
+Certificate-specific live email delivery and the first
+naturally scheduled timer execution were not yet verified.
+
 ### Automated Alerting Tests
 
 Run the isolated test suites from the repository root:
@@ -2092,13 +2162,20 @@ sudo bash deploy/scripts/test-alertmanager.sh
 
 Verified local results:
 
-- 17 validated Prometheus alert rules
-- 114 Prometheus test scenarios
-- 166 Prometheus alert assertions
+- 23 validated Prometheus alert rules
+- 143 Prometheus test scenarios
+- 217 Prometheus alert assertions
+- 29 certificate alert scenarios
+- 51 certificate alert assertions
 - 19 Alertmanager routing tests
 - 10 Alertmanager inhibition tests
 
-Tests use digest-pinned images and isolated containers.
+Tests use isolated containers and digest-pinned default
+images. The Prometheus test runner also supports an existing
+local image through LABMANAGER_PROMETHEUS_TEST_IMAGE.
+
+The December 8, 2026 regression was executed using the
+production security-verified Prometheus 3.16.0 image.
 
 No production SMTP credentials or live email delivery
 are required by the automated test suites.
@@ -2542,8 +2619,11 @@ sudo journalctl -u labmanager-restore-verify.service --no-pager -n 100
 - Database contents are not exposed through metrics.
 - Metrics files are published atomically with mode 644.
 
-The restore container uses trust authentication only
-inside its isolated verification environment.
+The candidate restore script requires PostgreSQL 17, a non-root
+postgres user, tmpfs storage and SCRAM on local and TCP connections.
+It creates disposable credentials inside the container and rejects
+passwordless access. Verify this candidate in isolation before installation.
+The previously installed version may still use trust authentication.
 
 Access to the Docker daemon remains highly privileged.
 Systemd hardening does not eliminate the privileges
