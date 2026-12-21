@@ -15,14 +15,23 @@ log() {
         "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*"
 }
 
-if [[ "$EUID" -ne 0 ]]; then
-    log "ERROR: Run this script as root."
+OWNER=0:0
+if [[ "$EUID" -ne 0 && "$#" -eq 2 && "$1" = --isolated-test ]]; then
+    : "${LABMANAGER_RESTORE_IMAGE:?Explicit test image required}"
+    BACKUP_DIR="$2"
+    DB_USER=labmanager_test
+    OWNER="$EUID:$(id -g)"
+elif [[ "$EUID" -ne 0 || "$#" -ne 0 ]]; then
+    log "ERROR: Production verification requires root and no arguments."
     exit 1
 fi
 
 test -d "$BACKUP_DIR"
+test ! -L "$BACKUP_DIR"
+test "$(stat -c '%u:%g:%a' "$BACKUP_DIR")" = "$OWNER:700"
+test ! -L "$BACKUP_DIR/.backup.lock"
 
-exec 9>"$BACKUP_DIR/.backup.lock"
+exec 9>>"$BACKUP_DIR/.backup.lock"
 
 log "Waiting for database backup lock."
 
@@ -76,29 +85,60 @@ fi
 
 log "Selected backup: ${LATEST##*/}"
 
+test "$(stat -c '%u:%g:%a' "$LATEST")" = "$OWNER:700"
 cd "$LATEST"
 
 for FILE in database.dump SHA256SUMS archive-list.txt; do
     test -f "$FILE"
     test ! -L "$FILE"
+    test -s "$FILE"
+    test "$(stat -c '%u:%g:%a:%h' "$FILE")" = "$OWNER:600:1"
 done
 
-sha256sum --check SHA256SUMS
+# Never interpret paths from a manifest as root.
+sha256sum database.dump | cmp -s - SHA256SUMS
 
-PG_IMAGE="$(docker inspect "$PROD_CONTAINER" --format '{{.Image}}')"
+if [[ -n "${LABMANAGER_RESTORE_IMAGE:-}" ]]; then
+    PG_IMAGE="$(docker image inspect "$LABMANAGER_RESTORE_IMAGE" --format '{{.Id}}')"
+    log "Using explicitly selected restore image."
+else
+    PG_IMAGE="$(docker inspect "$PROD_CONTAINER" --format '{{.Image}}')"
+fi
+
+docker image inspect "$PG_IMAGE" >/dev/null
+log "Restore image: $PG_IMAGE"
 
 log "Creating isolated restore environment."
 
 docker run -d \
+    --pull never \
     --name "$RESTORE_CONTAINER" \
     --network none \
+    --security-opt no-new-privileges \
+    --pids-limit 128 \
     --memory 512m \
     --cpus 1 \
-    --tmpfs /var/lib/postgresql/data:rw,size=256m \
+    --user postgres \
+    --read-only \
+    --cap-drop ALL \
+    --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,noexec,size=256m,mode=1777 \
+    --tmpfs /var/run/postgresql:rw,nosuid,nodev,noexec,size=4m,mode=1777 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777 \
+    -e PGDATA=/var/lib/postgresql/data/pgdata \
     -e POSTGRES_USER="$DB_USER" \
     -e POSTGRES_DB="$DB_NAME" \
-    -e POSTGRES_HOST_AUTH_METHOD=trust \
-    "$PG_IMAGE" >/dev/null
+    -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 \
+    -e POSTGRES_INITDB_ARGS="--auth-local=scram-sha-256 --auth-host=scram-sha-256" \
+    -e PGPASSFILE=/tmp/restore-auth/pgpass \
+    --entrypoint /bin/sh "$PG_IMAGE" -eu -c '
+        umask 077
+        mkdir /tmp/restore-auth
+        export POSTGRES_PASSWORD_FILE=/tmp/restore-auth/password
+        od -An -N32 -tx1 /dev/urandom | tr -d " \n" > "$POSTGRES_PASSWORD_FILE"
+        test "$(wc -c < "$POSTGRES_PASSWORD_FILE")" -eq 64
+        printf "*:*:*:%s:%s\n" "$POSTGRES_USER" "$(cat "$POSTGRES_PASSWORD_FILE")" > "$PGPASSFILE"
+        exec /usr/local/bin/docker-entrypoint.sh postgres
+    ' >/dev/null
 
 CREATED=1
 READY=0
@@ -130,6 +170,14 @@ query() {
 
 test "$(query 'SELECT current_database();')" = "$DB_NAME"
 
+test "$(query "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL OR auth_method IS DISTINCT FROM 'scram-sha-256';")" = "0"
+
+if docker exec -e PGPASSFILE=/dev/null "$RESTORE_CONTAINER" \
+    psql -X -w -U "$DB_USER" -d "$DB_NAME" -c 'SELECT 1' >/dev/null 2>&1; then
+    log "ERROR: Restore connection succeeded without credentials."
+    exit 1
+fi
+
 test "$(query "SELECT count(*) FROM pg_tables WHERE schemaname = 'public';")" = "0"
 
 log "Restoring database archive."
@@ -148,7 +196,8 @@ for TABLE in users laboratories equipment maintenance_records alembic_version; d
     log "$TABLE: $COUNT records"
 done
 
-test "$(query 'SELECT count(*) FROM alembic_version;')" = "1"
+test "$(query 'SELECT version_num FROM public.alembic_version;')" = "a71c92e4b605"
+test "$(query 'SELECT count(*) FROM public.users WHERE token_version IS NULL OR token_version < 0;')" = "0"
 
 ORPHANS="$(query "
 SELECT
@@ -180,4 +229,7 @@ test "$INVALID" = "0"
 
 log "Constraint validation: PASS"
 log "Migration version: $(query 'SELECT version_num FROM alembic_version;')"
+if [[ "$EUID" -ne 0 ]]; then
+    test "$(query 'SELECT token_version FROM public.users;')" = "7"
+fi
 log "Restore verification: PASS"

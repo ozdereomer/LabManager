@@ -11,8 +11,18 @@ NETWORK="labmanager-postgres-ci-${RUN_ID}"
 POSTGRES_CONTAINER="labmanager-postgres-ci-${RUN_ID}"
 TEST_CONTAINER="labmanager-pg-api-ci-${RUN_ID}"
 TEST_IMAGE="labmanager-api-test:postgres-${RUN_ID}"
+TEST_PULL_POLICY="never"
 
-POSTGRES_IMAGE="postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
+DEFAULT_POSTGRES_IMAGE="postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
+
+POSTGRES_IMAGE="$DEFAULT_POSTGRES_IMAGE"
+
+POSTGRES_PULL_POLICY="missing"
+
+if [[ -n "${LABMANAGER_POSTGRES_TEST_IMAGE:-}" ]]; then
+    POSTGRES_IMAGE="$(docker image inspect "$LABMANAGER_POSTGRES_TEST_IMAGE" --format '{{.Id}}')"
+    POSTGRES_PULL_POLICY="never"
+fi
 
 TEST_DB="labmanager_integration_test"
 TEST_USER="labmanager_test"
@@ -22,6 +32,7 @@ TEST_URL="postgresql+psycopg://${TEST_USER}:${TEST_PASSWORD}@labmanager-postgres
 
 NETWORK_CREATED=0
 POSTGRES_CREATED=0
+RESTORE_DIR=""
 IMAGE_CREATED=0
 
 cleanup() {
@@ -45,6 +56,10 @@ cleanup() {
         docker image rm "$TEST_IMAGE" >/dev/null || status=1
     fi
 
+    if [[ -n "$RESTORE_DIR" ]]; then
+        rm -rf -- "$RESTORE_DIR" || status=1
+    fi
+
     exit "$status"
 }
 
@@ -56,13 +71,19 @@ echo "[1/6] Checking Docker environment..."
 
 docker info >/dev/null
 
-echo "[2/6] Building isolated test image..."
+if [[ -n "${LABMANAGER_BACKEND_TEST_IMAGE:-}" ]]; then
+    echo "[2/6] Using prebuilt backend test image..."
 
-docker build \
-    --target test \
-    -t "$TEST_IMAGE" .
+    TEST_IMAGE="$(docker image inspect "$LABMANAGER_BACKEND_TEST_IMAGE" --format '{{.Id}}')"
+else
+    echo "[2/6] Building isolated test image..."
 
-IMAGE_CREATED=1
+    docker build --target test -t "$TEST_IMAGE" .
+
+    IMAGE_CREATED=1
+fi
+
+echo "Backend test image: $(docker image inspect "$TEST_IMAGE" --format '{{.Id}}')"
 
 echo "[3/6] Creating isolated internal network..."
 
@@ -71,8 +92,10 @@ docker network create --internal "$NETWORK" >/dev/null
 NETWORK_CREATED=1
 
 echo "[4/6] Starting isolated PostgreSQL..."
+echo "PostgreSQL test image: $POSTGRES_IMAGE"
 
 docker run -d \
+    --pull "$POSTGRES_PULL_POLICY" \
     --name "$POSTGRES_CONTAINER" \
     --network "$NETWORK" \
     --network-alias labmanager-postgres-test \
@@ -112,8 +135,18 @@ fi
 echo "[6/6] Running PostgreSQL integration tests..."
 
 docker run --rm \
+    --pull "$TEST_PULL_POLICY" \
     --name "$TEST_CONTAINER" \
     --network "$NETWORK" \
+    --user app \
+    --read-only \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --memory 512m \
+    --cpus 2.0 \
+    --pids-limit 128 \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+    -e PIP_NO_CACHE_DIR=1 \
     -e RUN_POSTGRESQL_INTEGRATION=1 \
     -e DATABASE_URL=sqlite:// \
     -e POSTGRESQL_TEST_URL="$TEST_URL" \
@@ -121,6 +154,26 @@ docker run --rm \
     "$TEST_IMAGE" \
     python -m pytest \
     tests/test_postgresql_integration.py \
-    -q --no-cov
+    -q --no-cov -p no:cacheprovider -rs
 
 echo "PASS: PostgreSQL integration tests completed successfully"
+
+
+if [[ "${LABMANAGER_TEST_RESTORE:-0}" = 1 ]]; then
+    echo "Verifying a disposable archive from the integration database..."
+    umask 077
+    RESTORE_DIR="$(mktemp -d)"
+    ARCHIVE="$RESTORE_DIR/labmanager-$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -m 700 "$ARCHIVE"
+    docker exec "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
+        -U "$TEST_USER" -d "$TEST_DB" -c \
+        "INSERT INTO users (email, hashed_password, is_active, token_version)
+         VALUES ('restore@example.invalid', 'disabled', false, 7)"
+    docker exec "$POSTGRES_CONTAINER" pg_dump -Fc -U "$TEST_USER" "$TEST_DB" \
+        > "$ARCHIVE/database.dump"
+    docker exec -i "$POSTGRES_CONTAINER" pg_restore --list \
+        < "$ARCHIVE/database.dump" > "$ARCHIVE/archive-list.txt"
+    (cd "$ARCHIVE" && sha256sum database.dump > SHA256SUMS)
+    LABMANAGER_RESTORE_IMAGE="$(docker inspect --format '{{.Image}}' "$POSTGRES_CONTAINER")" \
+        bash deploy/scripts/verify-database-backup.sh --isolated-test "$RESTORE_DIR"
+fi
