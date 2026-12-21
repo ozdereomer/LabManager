@@ -18,7 +18,7 @@
 ## 4.6.5 • Repository
 
 - [x] 15 modified, 22 untracked (dosya bazında), staged yok. origin main başlangıç HEAD ile aynı. Uzak feature branch sorguda yok. git fsck --full --no-dangling ve git diff --check temiz. docker compose config -q geçti.
-- [ ] Son diff, paket kilitleri, ignore kuralları, worktree ve tarihçe secret taraması, allowlist kontrolü.
+- [x] Son diff, paket kilitleri, ignore kuralları, worktree ve tarihçe secret taraması, allowlist kontrolü.
 
 ## 4.6.6 ve B • PostgreSQL
 
@@ -30,11 +30,12 @@
 
 - [ ] Redis ACL, Prometheus, Grafana, nginx, systemd, test otomasyonu ve GitHub Actions incelemesini tamamla.
 - [ ] Trivy filesystem ve image, Python ve npm taramalarını değerlendir. Açık kritik/yüksek bulguları kapat veya risk kararını kaydet.
-- [ ] Backend, auth ve kullanıcı izolasyonu, PostgreSQL ve Redis entegrasyon testlerini doğrula.
-- [ ] Frontend temiz kurulum, coverage, lint, build ve Playwright tarayıcı matrisini doğrula.
+- [x] Backend, auth ve kullanıcı izolasyonu, PostgreSQL ve Redis entegrasyon testlerini doğrula.
+- [x] Frontend temiz kurulum, coverage, lint, build ve Playwright tarayıcı matrisini doğrula.
 - [ ] Monitoring regresyonu, yedek kurtarma ve production smoke kontrollerini tamamla.
 - [ ] README, mimari, yapılandırma, API, güvenlik, deployment, kurtarma, test, sorun giderme ve sürüm notlarını gözden geçir.
-- [ ] Son tarama, mantıksal commit, feature push, PR ve yeşil Actions sonuçları.
+- [ ] PR ve yeşil Actions sonuçları.
+- [x] Mantıksal commitler ve feature push.
 - [ ] Onaylı main birleştirme, v1.0.0 etiketi ve release, onaylı deployment, sağlık ve geri dönüş doğrulaması.
 
 ## 21 Aralık • ara değerlendirme
@@ -46,7 +47,7 @@
 | B ve 4.6.6 | app/database_tls.py, app/database.py, migrations/env.py ve Compose TLS ek dosyası hazır. Alembic tek head a71c92e4b605. Eksik CA ile online komut bağlantı öncesi engellendi. Compose temel, TLS ve Alertmanager config kontrolleri geçti. | Canlı revision okunmadı. TLS, restore ve rollback adayları [operasyon kılavuzunda](release-runbook.md). Sunucuda kurulmadı. |
 | C | API Compose kısıtları, Redis ACL mount ve internal network, Grafana UID 472, Prometheus UID 65534, sertifika timer ve CI adımları kaynakta incelendi. Node Exporter CA, server ve client metrikleri geçerli. 12 zombie ortak ebeveyni Alertmanager. Compose init eklendi. | Kurulu Redis ACL ve Grafana yetkileri, imaj ve container eşleşmeleri, firewall, zombie giderimi yeniden kontrol edilmeli. GitHub Actions referansları commit SHA ile sabitlendi. |
 | D | Trivy 0.77.0 ilk dosya taraması ve ayrıca üç lock dosyasının sürümleriyle oluşturulan gereksinim taraması 0 paket bulgusu. 2 HIGH DS-0002, 6 LOW yapılandırma bulgusu. npm audit ilk taramada 1 critical, Vite 8.3.7 sonrası 0. frontend/package*.json ve vite.config.js değişti. | PostgreSQL ve Redis Dockerfile açık USER tanımlamıyor. Entrypoint yetki düşürme davranışını ve volume/ACL erişimini imaj bazında test et. LOW healthcheck kontrollerini dış probe ile karşılaştır. Son imaj ve son dosya revizyonu taramaları bekliyor. |
-| E | Python 3.12.16, hash doğrulamalı 47 paket uyumlu. Son pytest 250 geçti, 0 başarısız, 51 atlandı, 669 statement, 120 branch, %100. İlk sandbox çalıştırması takıldı, sonlandırıldı. Başarılı koşu ayrı SQLite kopyasında. Frontend Node 24.22.2 temiz kurulumda 212 geçti, 0 başarısız. 408 statement, 275 branch, 104 fonksiyon, 398 satır %100. Lint ve build geçti. | Playwright listesi 9 dosyada 65 test, yürütülmedi. PostgreSQL 35 ve Redis 16 entegrasyon testi, restore container ve inhibition testi bekliyor. |
+| E | Python 3.12.16, hash doğrulamalı 47 paket uyumlu. Son pytest 250 geçti, 0 başarısız, 51 atlandı, 669 statement, 120 branch, %100. İlk sandbox çalıştırması takıldı, sonlandırıldı. Başarılı koşu ayrı SQLite kopyasında. Frontend Node 24.22.2 temiz kurulumda 212 geçti, 0 başarısız. 408 statement, 275 branch, 104 fonksiyon, 398 satır %100. Lint ve build geçti. | İlk yerel Playwright listesi 9 dosyada 65 test, yerelde yürütülmedi. PostgreSQL 35 ve Redis 16 entegrasyon testi, restore container ve inhibition testi bekliyor. |
 | E monitoring | promtool 3.16.0 ile 23 kural, 143 senaryo, içlerinde 217 doğrulama geçti. amtool 0.35.1 yapılandırma ve 25 route testi geçti. Yerel ikililer kullanıldı. API, Nginx / ve /api/health, Prometheus ready, Alertmanager ready ve Grafana health HTTP 200. Üç Prometheus hedefi up. | Trivy geçici dosyaları sırasında disk %82 ve LowDiskSpace pending görüldü. Geçici önbellek temizlenince disk %79, aktif alarm sayısı 0. Kapasite marjı dar. |
 | F ve G | README eski sayıları tarihsel olarak işaretliyor. release-runbook.md mimari, konfigürasyon, API, DR, TLS, dağıtım ve kurtarma kararlarını içeriyor. | Gerçek CI, onaylar ve kabul sonuçları gelmeden nihai release notlarını yayımlama. |
 
@@ -57,3 +58,25 @@
 **Orta** — PG-SEC-04/05 etkin cipher ve kimlik doğrulamalı probe gerektiriyor. PG-SEC-09/10/11 adayı non-root, SCRAM, tmpfs, yetki düşürme, checksum, revision ve token_version kontrolü ekliyor. CI sentetik restore koşusu bekleniyor. PG-SEC-12 mevcut systemd sınırlamaları Docker daemon yetkisini ortadan kaldırmıyor. İzole unit testinden sonra ek sandbox kısıtlarını değerlendir. PG-SEC-08 sahiplik ve izin kontrolü geçti, içerik karşılaştırması bekliyor.
 
 **Geri dönüş** — Canlı servis, veritabanı, HBA, firewall ve sistem paketleri değiştirilmedi. Aday geri çekilecekse ilgili commitleri ters sırayla revert et. Başlangıçtaki kullanıcı dosyalarını çalışma kopyası yedeğiyle karşılaştır. Production geri dönüş tatbikatı yapılmadı.
+
+
+## GitHub doğrulama günlüğü
+
+- 4f857d6 ile ilk yedi commit gönderildi. [CI 50865529249](https://github.com/ozdereomer/LabManager/actions/runs/50865529249) üzerinde backend, Redis, PostgreSQL, izole restore ve monitoring adımları geçti. Yerelde dış bildirimsiz bir test sunucusunda 10 inhibition testi de geçti. CI job durumları sayısal test raporu yerine kullanılamaz.
+- 2fd0ec4 ile .github/workflows/candidate-images.yml eklendi. [İmaj taraması](https://github.com/ozdereomer/LabManager/actions/runs/50866384697) ve [CI](https://github.com/ozdereomer/LabManager/actions/runs/50866384504) bu commit üzerinde başladı. 38 committe Gitleaks temiz. Allowlist resmi Go checksum kaydıyla doğrulandı.
+- 4.6.4.3 için güvenilir terminalde denetlenen dosyayı çalıştır. Arşiv sayısı, en yeni zaman damgası ve kurulu betik karşılaştırma sonucunu kaydet. Container ve imaj kimliklerini, UID, port, network ve health durumlarını sır içeren inspect alanlarını dışarı vermeden değerlendir. Sonraki adım 4.6.6 production yedek erişiminin ve canlı revision bilgisinin doğrulanması.
+
+
+### Tarama değerlendirmesi • 2fd0ec4
+
+İlk CI 4f857d6 üzerinde üç job da geçti. Playwright dört grubu GitHub runner üzerinde tamamladı. Yerel koşuda atlanan 51 entegrasyon testi için ayrı CI adımları başarılı. Koşuların sayıları toplanmadı.
+
+| Aday | Sonuç ve işlem |
+|---|---|
+| API | HIGH örnekleri CVE-2026-78408/78409/78410, CVE-2026-76642, CVE-2026-54369 ve CVE-2026-91094. İlk bildirimlerde libblkid1, bsdutils, libacl1 ve dpkg için düzeltme yok. Temel sistem paketlerini körlemesine kaldırma. Yeni taban imaj ve Debian güncellemeleriyle tekrar tara. Non-root, salt okunur kök ve kapalı yetkiler riski azaltabilir. Kabul kararı verilmedi. |
+| Grafana | 13.3.2 içinde gömülü Go stdlib, x/net, openfga, compress ve tempo HIGH bildirimleri var. Alpine güncellemesi gömülü bağımlılıkları değiştirmiyor. 13.4.0 digest adayı için yeniden tarama ve ayrı kopyada provisioning, dashboard ve veri geçişi testi gerekli. |
+| PostgreSQL | Derleme başarısız. Log API 403. Sabit login.defs ve passwd sürümleri trixie-security indeksinde bulunmadı. 1:4.17.5-0+deb13u1 adayına güncellendi. Sonuç yeni build ile doğrulanmalı. |
+| Redis | Aday imaj HIGH/CRITICAL taramasını geçti. Dockerfile kullanıcı bulgusu ve kurulu runtime ayrıca doğrulanmalı. |
+| Prometheus | Derleme ve tarama sonucu bekleniyor. |
+
+Kapsam yalnız CI tarafından oluşturulan imajlardır. Kurulu imaj kimlikleri ve diğer servisler ayrıca taranmalı. İş akışı tarama hatasında veya bir HIGH/CRITICAL eşleşmesinde başarısız olur. GitHub bildirimlerinde yalnız ilk örnekler yer alır. Tüm liste için ilgili job logunu incele.

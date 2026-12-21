@@ -45,13 +45,15 @@ jobs:
         run: |
           ./trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL \
             --no-progress --format json --output findings.json labmanager-candidate:review
-          jq -r '[.Results[]?.Vulnerabilities[]?] | unique_by(.PkgName, .VulnerabilityID)[] |
+          jq -r '[.Results[]?.Vulnerabilities[]?] | unique_by(.PkgName, .InstalledVersion, .VulnerabilityID) |
+            sort_by(.Severity != "CRITICAL", (.FixedVersion // "") == "", .VulnerabilityID)[] |
             [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "unfixed")] | @tsv' \
             findings.json > findings.tsv
           if [ -s findings.tsv ]; then
             cat findings.tsv
+            echo "::error::HIGH or CRITICAL package findings: $(wc -l < findings.tsv)"
             while IFS=$'\t' read -r severity advisory package installed fixed; do
               echo "::error::$severity $advisory $package $installed (fix $fixed)"
-            done < <(head -n 10 findings.tsv)
+            done < <(awk -F '\t' '!seen[$2]++' findings.tsv | head -n 9)
             exit 1
           fi
