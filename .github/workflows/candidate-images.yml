@@ -28,11 +28,21 @@ jobs:
           persist-credentials: false
 
       - name: Build local candidate
+        id: build
         env:
           CONTEXT: ${{ matrix.context }}
         run: docker build --tag labmanager-candidate:review "$CONTEXT"
 
+      - name: Exercise the non-root PostgreSQL candidate and SCRAM restore
+        if: matrix.context == 'deploy/postgresql'
+        env:
+          LABMANAGER_POSTGRES_TEST_IMAGE: labmanager-candidate:review
+          LABMANAGER_TEST_RESTORE: "1"
+        run: bash deploy/scripts/test-postgresql-integration.sh
+
       - name: Verify scanner distribution
+        id: scanner
+        if: always() && steps.build.outcome == 'success'
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL --proto '=https' --retry 3 -o trivy.tar.gz \
@@ -41,6 +51,7 @@ jobs:
           tar -xzf trivy.tar.gz trivy
 
       - name: Check image for high and critical vulnerabilities
+        if: always() && steps.scanner.outcome == 'success'
         working-directory: ${{ runner.temp }}
         run: |
           ./trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL \

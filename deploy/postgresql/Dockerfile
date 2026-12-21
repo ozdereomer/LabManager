@@ -26,9 +26,15 @@ RUN apt-get update && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
         --no-install-recommends --only-upgrade \
+        libc-bin libc6 libssl3t64 openssl openssl-provider-legacy \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         zstd=1.5.7+dfsg-1+deb13u1 \
         login.defs=1:4.17.5-0+deb13u1 \
         passwd=1:4.17.5-0+deb13u1 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# A prepared PGDATA volume must already be writable by postgres.
+# The root-only privilege switch is unnecessary for this runtime.
+RUN rm -f /usr/local/bin/gosu && ! command -v gosu
+USER postgres

@@ -80,3 +80,14 @@
 | Prometheus | Derleme ve tarama sonucu bekleniyor. |
 
 Kapsam yalnız CI tarafından oluşturulan imajlardır. Kurulu imaj kimlikleri ve diğer servisler ayrıca taranmalı. İş akışı tarama hatasında veya bir HIGH/CRITICAL eşleşmesinde başarısız olur. GitHub bildirimlerinde yalnız ilk örnekler yer alır. Tüm liste için ilgili job logunu incele.
+
+### 24b03f4 • canlı durum ve yeni bulgular
+
+- Production PostgreSQL salt okunur işlemde 17.12 ve tek satır a71c92e4b605 olarak doğrulandı. Loopback SCRAM zorunlu bağlantı geçti. ssl off ve password_encryption scram-sha-256. Bu gözlem yalnız denetim bağlantısındaki kimlik doğrulamayı kanıtlar.
+- Uygulama rolü superuser, createdb, createrole, replication veya bypassrls değil. İki login rolünden biri ayrıcalıklı. Uygulama rolü veritabanının ve public şemasındaki beş tablonun sahibi, tabloların hiçbirinde RLS etkin değil. API izolasyonu veritabanı sahipliği riskini ortadan kaldırmaz. Yetki azaltma için bağımsız NOLOGIN sahip rolü, ayrı migration kimliği ve yalnız gereken DML/sequence yetkileriyle sentetik prova yap. Canlı GRANT veya sahiplik değişikliği yapılmadı.
+- HBA kuralları, minimum TLS ve cipher ayarları uygulama rolüyle doğrulanamadı. PG-SEC-01/03/04 için yönetici kanıtı gerekli. Redis ACL dosyasındaki varsayılan kullanıcı kapalı. İki kayıt var, tüm komutları veya tüm anahtarları açan izin gözlenmedi. Çalışan süreçte ayrıca doğrula.
+- [Aday taramasında](https://github.com/ozdereomer/LabManager/actions/runs/50867663308) PostgreSQL build düzeldi. Trivy HIGH/CRITICAL paket-sürüm-bulgu sayıları API 60, Grafana 13.4.0 için 14 ve PostgreSQL için 114. Bu sayılar benzersiz CVE sayısı değildir. [Uygulama CI](https://github.com/ozdereomer/LabManager/actions/runs/50867663449) ayrı değerlendirilir.
+- PostgreSQL CVE-2026-6653 için [Debian kaydı](https://security-tracker.debian.org/tracker/CVE-2026-6653) trixie paketini etkilenmiş gösteriyor. Trivy düzeltme bildirmedi. PostgreSQL XML işlevlerinin gerçekten erişilebilir olduğu yolları değerlendir, güvenilmeyen XML işleme riskini sınırla. Yazılı risk kararı veya güvenli düzeltme olmadan kapatma.
+- PostgreSQL CVE-2025-68121 için Go bağımlılığının kaynağını doğrula. Yeni aday yalnız postgres kullanıcısıyla çalışır ve root başlangıç yardımcısı gosu içermez. Önceden hazırlanmış, doğru UID ile yazılabilir bir dizin gerekir. Production volume üzerinde otomatik chown yapma. CI bu adayı ayrıca geçici veri dizininde sınar.
+- API ve PostgreSQL glibc/OpenSSL güncellemesi ve non-root adayı için yeni tarama gerekli. Grafana 13.4.0 Go ve Tempo bulgularının tamamını kapatmadı. Üretici sürümünü takip et. API setuptools uyarısının imajdaki konumunu incele. Sadece taramayı geçirmek için sistem bileşenlerini silme veya bulguları gizleme.
+- Ana hedef hâlâ NO-GO. Kullanıcının ayrı onayı olmadan production değişikliği, main merge, release veya deployment yapılmayacak.

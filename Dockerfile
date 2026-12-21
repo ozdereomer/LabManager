@@ -10,8 +10,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Apply targeted Debian security updates
-RUN apt-get update && \
+RUN apt-get -o APT::Update::Error-Mode=any update && \
     apt-get install -y --no-install-recommends --only-upgrade \
+        libc-bin libc6 libssl3t64 openssl openssl-provider-legacy \
         libzstd1 \
         login.defs \
         passwd && \

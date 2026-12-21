@@ -101,7 +101,8 @@ docker run -d \
     --network-alias labmanager-postgres-test \
     --memory 512m \
     --cpus 1 \
-    --tmpfs /var/lib/postgresql/data:rw,size=256m \
+    --tmpfs /var/lib/postgresql/data:rw,size=256m,mode=1777 \
+    -e PGDATA=/var/lib/postgresql/data/pgdata \
     -e POSTGRES_DB="$TEST_DB" \
     -e POSTGRES_USER="$TEST_USER" \
     -e POSTGRES_PASSWORD="$TEST_PASSWORD" \
