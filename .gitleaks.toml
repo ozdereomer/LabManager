@@ -1,0 +1,19 @@
+# Preserve all built-in Gitleaks detection rules.
+title = "LabManager Secret Detection Policy"
+
+[extend]
+useDefault = true
+
+# Public checksum verified against sum.golang.org.
+# Module: golang.org/x/oauth2 v0.37.0
+# Verification date: 2026-12-08
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Verified public Go module checksum"
+condition = "AND"
+regexTarget = "line"
+paths = ["(^|/)deploy/prometheus/dependencies\\.patch$"]
+regexes = ["^\\s*golang\\.org/x/oauth2 v0\\.37\\.0 h1:JUlcxA8oAtauLfiH8FX2/FkAWHAdi0QtGCGc\\+hofE98=\\s*$"]

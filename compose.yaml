@@ -4,6 +4,17 @@ services:
       context: .
       target: production
     container_name: labmanager-api
+    user: app
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 2.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     restart: unless-stopped
     logging:
       driver: json-file
@@ -24,7 +35,7 @@ services:
       - monitoring
 
   redis:
-    image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: labmanager-redis:8.12.0-security
     container_name: labmanager-redis
     restart: unless-stopped
     command:

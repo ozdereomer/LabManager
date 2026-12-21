@@ -1,36 +1,69 @@
-FROM python:3.12-slim AS base
+# syntax=docker/dockerfile:1.14@sha256:4c68376a702446fc3c79af22de146a148bc3367e73c25a5803d453b6b3f722fb
+
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
 
-COPY requirements.txt .
+# Apply targeted Debian security updates
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends --only-upgrade \
+        libzstd1 \
+        login.defs \
+        passwd && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir -r requirements.txt
+# Install hash-verified build tooling
+COPY --chown=0:0 --chmod=644 requirements-build.lock .
 
-RUN groupadd --system app && \
-    useradd --system --gid app --home-dir /app app && \
-    chown app:app /app
+RUN python -m pip install \
+    --require-hashes \
+    --only-binary=:all: \
+    --force-reinstall \
+    -r requirements-build.lock
 
-COPY --chown=app:app app/ ./app/
-COPY --chown=app:app migrations/ ./migrations/
-COPY --chown=app:app alembic.ini .
+# Install hash-verified production dependencies
+COPY --chown=0:0 --chmod=644 requirements.lock .
 
+RUN python -m pip install \
+    --require-hashes \
+    --only-binary=:all: \
+    -r requirements.lock && \
+    python -m pip check
+
+# Create a dedicated non-root runtime identity
+RUN groupadd --system --gid 999 app && \
+    useradd --system --uid 999 --gid app \
+        --home-dir /app --no-create-home \
+        --shell /usr/sbin/nologin app
+
+# Application source must not be owned by the runtime user
+COPY --chown=0:0 --chmod=u=rwX,go=rX app/ ./app/
+COPY --chown=0:0 --chmod=u=rwX,go=rX migrations/ ./migrations/
+COPY --chown=0:0 --chmod=644 alembic.ini .
 
 FROM base AS test
 
-COPY requirements-dev.txt .
+COPY --chown=0:0 --chmod=644 requirements-dev.lock .
 
-RUN pip install --no-cache-dir -r requirements-dev.txt
+RUN python -m pip install \
+    --require-hashes \
+    --only-binary=:all: \
+    -r requirements-dev.lock && \
+    python -m pip check
 
-COPY --chown=app:app tests/ ./tests/
-COPY --chown=app:app pytest.ini .
+COPY --chown=0:0 --chmod=u=rwX,go=rX tests/ ./tests/
+COPY --chown=0:0 --chmod=644 pytest.ini .
+
+ENV COVERAGE_FILE=/tmp/.coverage
 
 USER app
 
-CMD ["python", "-m", "pytest", "-q"]
-
+CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 
 FROM base AS production
 

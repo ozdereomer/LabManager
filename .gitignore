@@ -30,3 +30,31 @@ coverage.xml
 
 # Redis private ACL configuration
 deploy/redis/users.acl
+
+# LabManager security hardening
+
+# Runtime secrets and private material
+secrets/
+private/
+
+# Private keys and credential containers
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+id_rsa
+id_ed25519
+
+# Locally generated TLS material
+/certificates/
+/certs/
+
+# Database backups and recovery artifacts
+backups/
+*.dump
+*.backup
+*.sql.gz
+
+# Local third-party installation script
+/nodesource_setup.sh

@@ -1,41 +1,58 @@
-# Secrets and environment files
-.env
-.env.*
+# LabManager backend build context
+# Deny by default.
+**
+
+# Required backend build inputs
+!Dockerfile
+!requirements-build.lock
+!requirements.lock
+!requirements-dev.lock
+!alembic.ini
+!pytest.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+!tests/
+!tests/**
+
+# Defense in depth inside allowed directories
 **/.env
 **/.env.*
+**/.git
+**/.github
+**/secrets
+**/private
+**/certificates
+**/certs
+**/backups
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.kdbx
+**/id_rsa
+**/id_ed25519
+**/*.dump
+**/*.backup
+**/*.sql.gz
+**/users.acl
 
-# Git
-.git
-.github
-
-# Python cache and virtual environments
+# Local artifacts and caches
+**/*.log
+**/.DS_Store
+**/.idea
+**/.vscode
 **/__pycache__
 **/*.pyc
 **/*.pyo
 **/.pytest_cache
-.venv
-venv
-
-# Test coverage artifacts
-.coverage
-.coverage.*
-htmlcov
-coverage.xml
-
-# Frontend
-frontend
-
-# IDE and operating system files
-.vscode
-.idea
-**/.DS_Store
-
-# Logs and temporary files
-**/*.log
-nodesource_setup.sh
-
-# Documentation
-README.md
-
-# Redis private configuration
-deploy/redis/users.acl
+**/.venv
+**/venv
+**/.coverage
+**/.coverage.*
+**/htmlcov
+**/coverage.xml
+**/node_modules
+**/dist
+**/coverage

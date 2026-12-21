@@ -1,0 +1,5 @@
+# Preserve verified patch bytes. Context lines begin with a literal space,
+# including blank lines in the pnpm diffs and tab-indented lines in go.mod.
+deploy/prometheus/*.patch -text
+deploy/prometheus/frontend-*.patch whitespace=-blank-at-eol
+deploy/prometheus/dependencies.patch whitespace=-space-before-tab

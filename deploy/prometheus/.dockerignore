@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!dependencies.patch
+!frontend-dependencies.patch
+!frontend-development.patch
