@@ -2,7 +2,7 @@ name: LabManager CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/security-review]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,34 +18,43 @@ jobs:
 
     env:
       DATABASE_URL: "sqlite://"
-      JWT_SECRET_KEY: "ci-only-test-key-not-for-production-0123456789abcdef"
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
+            requirements-build.lock
+            requirements.lock
+            requirements-dev.lock
 
       - name: Install dependencies
-        run: python -m pip install -r requirements-dev.txt
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-build.lock
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-dev.lock
 
       - name: Check dependencies
         run: python -m pip check
 
       - name: Run backend tests with coverage
-        run: python -m pytest -q
+        run: |
+          export JWT_SECRET_KEY="$(openssl rand -hex 48)"
+          python -m pytest -q
+
+      - name: Check backup audit against synthetic archives
+        run: python -m unittest discover -s deploy/tests
 
       - name: Run Redis integration tests
         run: bash deploy/scripts/test-redis-integration.sh
 
-      - name: Run PostgreSQL integration tests
+      - name: Run PostgreSQL integration and isolated restore tests
+        env:
+          LABMANAGER_TEST_RESTORE: "1"
         run: bash deploy/scripts/test-postgresql-integration.sh
 
   frontend:
@@ -59,10 +68,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "24"
           cache: npm
@@ -86,7 +95,7 @@ jobs:
 
       - name: Upload Playwright reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-e2e-reports
           path: |
@@ -103,10 +112,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 

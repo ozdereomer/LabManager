@@ -44,9 +44,31 @@ RUNNER_CONTAINER="${PREFIX}-runner"
 API_IMAGE="labmanager-api-e2e:${RUN_ID}"
 RUNNER_IMAGE="labmanager-e2e:${RUN_ID}"
 
-POSTGRES_IMAGE="postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
+API_IMAGE_CREATED=0
+RUNNER_IMAGE_CREATED=0
 
-REDIS_IMAGE="redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+DEFAULT_POSTGRES_IMAGE="postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
+
+DEFAULT_REDIS_IMAGE="redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+
+POSTGRES_IMAGE="$DEFAULT_POSTGRES_IMAGE"
+REDIS_IMAGE="$DEFAULT_REDIS_IMAGE"
+
+POSTGRES_PULL_POLICY="missing"
+REDIS_PULL_POLICY="missing"
+
+if [[ -n "${LABMANAGER_POSTGRES_TEST_IMAGE:-}" ]]; then
+    POSTGRES_IMAGE="$(docker image inspect "$LABMANAGER_POSTGRES_TEST_IMAGE" --format '{{.Id}}')"
+    POSTGRES_PULL_POLICY="never"
+fi
+
+if [[ -n "${LABMANAGER_REDIS_TEST_IMAGE:-}" ]]; then
+    REDIS_IMAGE="$(docker image inspect "$LABMANAGER_REDIS_TEST_IMAGE" --format '{{.Id}}')"
+    REDIS_PULL_POLICY="never"
+fi
+
+echo "PostgreSQL E2E image: $POSTGRES_IMAGE"
+echo "Redis E2E image: $REDIS_IMAGE"
 
 TEST_DB="labmanager_e2e_test"
 TEST_USER="labmanager_e2e"
@@ -128,11 +150,13 @@ cleanup() {
         docker network rm "$NETWORK" >/dev/null || status=1
     fi
 
-    for image in "$API_IMAGE" "$RUNNER_IMAGE"; do
-        if docker image inspect "$image" >/dev/null 2>&1; then
-            docker image rm "$image" >/dev/null || status=1
-        fi
-    done
+    if [ "$API_IMAGE_CREATED" -eq 1 ]; then
+        docker image rm "$API_IMAGE" >/dev/null || status=1
+    fi
+
+    if [ "$RUNNER_IMAGE_CREATED" -eq 1 ]; then
+        docker image rm "$RUNNER_IMAGE" >/dev/null || status=1
+    fi
 
     rm -rf -- "$TEMP_DIR" || status=1
 
@@ -147,16 +171,21 @@ echo "[1/9] Checking Docker environment..."
 
 docker info >/dev/null
 
-echo "[2/9] Building isolated E2E images..."
+echo "[2/9] Preparing isolated E2E images..."
 
-docker build \
-    --target production \
-    -t "$API_IMAGE" .
+if [[ -n "${LABMANAGER_BACKEND_PRODUCTION_IMAGE:-}" ]]; then
+    API_IMAGE="$(docker image inspect "$LABMANAGER_BACKEND_PRODUCTION_IMAGE" --format '{{.Id}}')"
+    echo "Using prebuilt backend production image"
+else
+    docker build --target production -t "$API_IMAGE" .
+    API_IMAGE_CREATED=1
+fi
 
-docker build \
-    -f frontend/Dockerfile.e2e \
-    -t "$RUNNER_IMAGE" \
-    frontend
+API_IMAGE_ID="$(docker image inspect "$API_IMAGE" --format '{{.Id}}')"
+echo "Backend E2E image: $API_IMAGE_ID"
+
+docker build -f frontend/Dockerfile.e2e -t "$RUNNER_IMAGE" frontend
+RUNNER_IMAGE_CREATED=1
 
 echo "[3/9] Creating internal network..."
 
@@ -171,6 +200,7 @@ fi
 echo "[4/9] Starting isolated PostgreSQL..."
 
 docker run -d \
+    --pull "$POSTGRES_PULL_POLICY" \
     --name "$POSTGRES_CONTAINER" \
     --network "$NETWORK" \
     --network-alias labmanager-postgres-e2e \
@@ -213,6 +243,7 @@ printf 'user default off\nuser labmanager on #%s ~labmanager:ratelimit:* -@all +
 chmod 644 "$TEMP_DIR/users.acl"
 
 docker run -d \
+    --pull "$REDIS_PULL_POLICY" \
     --name "$REDIS_CONTAINER" \
     --network "$NETWORK" \
     --network-alias labmanager-redis-e2e \
@@ -249,8 +280,18 @@ echo "PASS: Redis readiness"
 echo "[6/9] Applying database migrations..."
 
 docker run --rm \
+    --pull never \
     --name "$MIGRATION_CONTAINER" \
     --network "$NETWORK" \
+    --user app \
+    --read-only \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --pids-limit 128 \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+    -e PIP_NO_CACHE_DIR=1 \
+    --memory 512m \
+    --cpus 1 \
     -e DATABASE_URL="$DATABASE_URL" \
     -e JWT_SECRET_KEY="$JWT_SECRET" \
     "$API_IMAGE" \
@@ -261,11 +302,19 @@ echo "PASS: Database migrations"
 echo "[7/9] Starting isolated FastAPI..."
 
 docker run -d \
+    --pull never \
     --name "$API_CONTAINER" \
     --network "$NETWORK" \
     --network-alias labmanager-api-e2e \
     --memory 512m \
-    --cpus 1 \
+    --cpus 2.0 \
+    --user app \
+    --read-only \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --pids-limit 128 \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+    -e PIP_NO_CACHE_DIR=1 \
     -e DATABASE_URL="$DATABASE_URL" \
     -e JWT_SECRET_KEY="$JWT_SECRET" \
     -e REDIS_HOST=labmanager-redis-e2e \
@@ -290,6 +339,116 @@ if [ "$READY" -ne 1 ]; then
 fi
 
 echo "PASS: FastAPI readiness"
+
+test "$(docker inspect --format '{{.Image}}' "$API_CONTAINER")" = "$API_IMAGE_ID"
+
+echo "PASS: Exact FastAPI image identity"
+
+echo "[Security] Verifying FastAPI runtime hardening..."
+
+test "$(docker inspect --format '{{.Config.User}}' "$API_CONTAINER")" = "app"
+
+test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$API_CONTAINER")" = "true"
+
+test "$(docker inspect --format '{{json .HostConfig.CapDrop}}' "$API_CONTAINER")" = '["ALL"]'
+
+test "$(docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$API_CONTAINER")" = '["no-new-privileges:true"]'
+
+test "$(docker inspect --format '{{.HostConfig.Memory}}' "$API_CONTAINER")" = "536870912"
+
+test "$(docker inspect --format '{{.HostConfig.NanoCpus}}' "$API_CONTAINER")" = "2000000000"
+
+test "$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$API_CONTAINER")" = "128"
+
+test "$(docker inspect --format '{{len .HostConfig.Binds}}' "$API_CONTAINER")" = "0"
+
+test "$(docker inspect --format '{{index .HostConfig.Tmpfs "/tmp"}}' "$API_CONTAINER")" = "rw,noexec,nosuid,nodev,size=64m,mode=1777"
+
+echo "PASS: FastAPI Docker security configuration"
+
+docker exec -i "$API_CONTAINER" python - <<'SECURITY_CHECK'
+import os
+import errno
+import tempfile
+from pathlib import Path
+
+status = {}
+
+for line in Path("/proc/1/status").read_text().splitlines():
+    if ":" in line:
+        key, value = line.split(":", 1)
+        status[key] = value.strip()
+
+assert os.getuid() != 0
+
+assert all(
+    int(uid) != 0
+    for uid in status["Uid"].split()
+)
+
+for capability in (
+    "CapInh",
+    "CapPrm",
+    "CapEff",
+    "CapBnd",
+    "CapAmb",
+):
+    assert int(status[capability], 16) == 0
+
+assert status["NoNewPrivs"] == "1"
+assert status["Seccomp"] == "2"
+
+print("PASS: FastAPI process runs as non-root")
+print("PASS: All runtime capabilities dropped")
+print("PASS: NoNewPrivs enabled")
+print("PASS: Seccomp filtering enabled")
+
+for directory in ("/app", "/app/app", "/etc"):
+    try:
+        fd, filename = tempfile.mkstemp(
+            prefix=".hardening-check-",
+            dir=directory
+        )
+    except OSError as error:
+        assert error.errno in (
+            errno.EROFS,
+            errno.EACCES,
+            errno.EPERM
+        )
+        print(f"PASS: Write denied in {directory}")
+    else:
+        os.close(fd)
+        os.unlink(filename)
+        raise AssertionError(
+            f"Unexpected writable directory: {directory}"
+        )
+
+with tempfile.TemporaryFile(dir="/tmp") as handle:
+    handle.write(b"labmanager-security-check")
+    handle.seek(0)
+    assert handle.read() == b"labmanager-security-check"
+
+print("PASS: Temporary filesystem read/write")
+
+mounts = Path("/proc/mounts").read_text().splitlines()
+
+tmp_mount = next(
+    line.split()
+    for line in mounts
+    if line.split()[1] == "/tmp"
+)
+
+assert tmp_mount[2] == "tmpfs"
+
+options = set(tmp_mount[3].split(","))
+
+assert {"rw", "nosuid", "nodev", "noexec"} <= options
+
+print("PASS: Temporary filesystem mount security")
+print("PASS: FastAPI runtime security verification")
+SECURITY_CHECK
+
+
 
 echo "[Verification] Checking PostgreSQL and Redis connections..."
 
@@ -415,6 +574,7 @@ echo "PASS: E2E infrastructure ready"
 echo "[9/9] Preparing Playwright E2E container..."
 
 docker create \
+    --pull never \
     --name "$RUNNER_CONTAINER" \
     --network "$NETWORK" \
     --init \

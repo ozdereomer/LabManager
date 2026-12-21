@@ -10,8 +10,18 @@ NETWORK="labmanager-redis-ci-${RUN_ID}"
 REDIS_CONTAINER="labmanager-redis-ci-${RUN_ID}"
 TEST_CONTAINER="labmanager-api-ci-${RUN_ID}"
 TEST_IMAGE="labmanager-api-test:integration-${RUN_ID}"
+TEST_PULL_POLICY="never"
 
-REDIS_IMAGE="redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+DEFAULT_REDIS_IMAGE="redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+
+REDIS_IMAGE="$DEFAULT_REDIS_IMAGE"
+
+REDIS_PULL_POLICY="missing"
+
+if [[ -n "${LABMANAGER_REDIS_TEST_IMAGE:-}" ]]; then
+    REDIS_IMAGE="$(docker image inspect "$LABMANAGER_REDIS_TEST_IMAGE" --format '{{.Id}}')"
+    REDIS_PULL_POLICY="never"
+fi
 
 TEST_PASSWORD="isolated-test-password"
 TEMP_DIR="$(mktemp -d)"
@@ -55,13 +65,19 @@ echo "[1/6] Checking Docker environment..."
 
 docker info >/dev/null
 
-echo "[2/6] Building isolated test image..."
+if [[ -n "${LABMANAGER_BACKEND_TEST_IMAGE:-}" ]]; then
+    echo "[2/6] Using prebuilt backend test image..."
 
-docker build \
-    --target test \
-    -t "$TEST_IMAGE" .
+    TEST_IMAGE="$(docker image inspect "$LABMANAGER_BACKEND_TEST_IMAGE" --format '{{.Id}}')"
+else
+    echo "[2/6] Building isolated test image..."
 
-IMAGE_CREATED=1
+    docker build --target test -t "$TEST_IMAGE" .
+
+    IMAGE_CREATED=1
+fi
+
+echo "Backend test image: $(docker image inspect "$TEST_IMAGE" --format '{{.Id}}')"
 
 echo "[3/6] Creating internal network and Redis ACL..."
 
@@ -76,8 +92,10 @@ printf 'user default off\nuser labmanager on #%s ~labmanager:ratelimit:* -@all +
 chmod 644 "$TEMP_DIR/users.acl"
 
 echo "[4/6] Starting isolated Redis..."
+echo "Redis test image: $REDIS_IMAGE"
 
 docker run -d \
+    --pull "$REDIS_PULL_POLICY" \
     --name "$REDIS_CONTAINER" \
     --network "$NETWORK" \
     --network-alias labmanager-redis-test \
@@ -117,8 +135,18 @@ fi
 echo "[6/6] Running Redis integration tests..."
 
 docker run --rm \
+    --pull "$TEST_PULL_POLICY" \
     --name "$TEST_CONTAINER" \
     --network "$NETWORK" \
+    --user app \
+    --read-only \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --memory 512m \
+    --cpus 2.0 \
+    --pids-limit 128 \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+    -e PIP_NO_CACHE_DIR=1 \
     -e RUN_REDIS_INTEGRATION=1 \
     -e DATABASE_URL=sqlite:// \
     -e JWT_SECRET_KEY=local-test-key-not-for-production-0123456789abcdef \
@@ -128,6 +156,6 @@ docker run --rm \
     python -m pytest \
     tests/test_redis_integration.py \
     tests/test_auth_redis_integration.py \
-    -q --no-cov -W error::DeprecationWarning
+    -q --no-cov -p no:cacheprovider -rs -W error::DeprecationWarning
 
 echo "PASS: Redis integration tests completed successfully"
