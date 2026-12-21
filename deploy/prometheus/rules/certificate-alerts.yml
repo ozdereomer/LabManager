@@ -1,0 +1,111 @@
+groups:
+  - name: labmanager-certificate-security
+    interval: 15s
+    rules:
+      - alert: LabManagerTLSCertificateExpiringSoon
+        expr: |
+          labmanager_tls_certificate_expiry_timestamp_seconds{
+            job="node-exporter",certificate=~"server|client"
+          } - time() < 2592000
+        for: 5m
+        labels:
+          severity: warning
+          component: tls
+        annotations:
+          summary: "LabManager TLS certificate is expiring"
+          description: "The {{ $labels.certificate }} certificate expires in less than 30 days."
+
+      - alert: LabManagerTLSCAExpiringSoon
+        expr: |
+          labmanager_tls_certificate_expiry_timestamp_seconds{
+            job="node-exporter",certificate="ca"
+          } - time() < 7776000
+        for: 5m
+        labels:
+          severity: warning
+          component: tls
+        annotations:
+          summary: "LabManager TLS certificate authority is expiring"
+          description: "The certificate authority expires in less than 90 days."
+
+      - alert: LabManagerTLSCertificateInvalid
+        expr: |
+          labmanager_tls_certificate_valid{
+            job="node-exporter",certificate=~"ca|server|client"
+          } == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: tls
+        annotations:
+          summary: "LabManager TLS certificate is invalid"
+          description: "The {{ $labels.certificate }} certificate failed validation."
+
+      - alert: LabManagerTLSCertificateCheckFailed
+        expr: |
+          labmanager_tls_check_success{job="node-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: tls
+        annotations:
+          summary: "LabManager TLS certificate collection failed"
+          description: "The most recent certificate metric collection failed."
+
+      - alert: LabManagerTLSCertificateCheckStale
+        expr: |
+          time() -
+          labmanager_tls_check_timestamp_seconds{job="node-exporter"}
+          > 93600
+        for: 5m
+        labels:
+          severity: warning
+          component: tls
+        annotations:
+          summary: "LabManager TLS certificate check is overdue"
+          description: "No certificate check has been recorded within the last 26 hours."
+
+      - alert: LabManagerTLSCertificateMetricsMissing
+        expr: |
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            labmanager_tls_check_success{job="node-exporter"}
+          )
+          or
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            labmanager_tls_check_timestamp_seconds{job="node-exporter"}
+          )
+          or
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            (
+              count by (job, instance) (
+                labmanager_tls_certificate_valid{
+                  job="node-exporter",certificate=~"ca|server|client"
+                }
+              ) == 3
+            )
+          )
+          or
+          (
+            (up{job="node-exporter"} == 1)
+            unless on (job, instance)
+            (
+              count by (job, instance) (
+                labmanager_tls_certificate_expiry_timestamp_seconds{
+                  job="node-exporter",certificate=~"ca|server|client"
+                }
+              ) == 3
+            )
+          )
+        for: 5m
+        labels:
+          severity: critical
+          component: tls
+        annotations:
+          summary: "LabManager TLS certificate metrics are missing"
+          description: "Node Exporter is reachable but required certificate metrics are missing."

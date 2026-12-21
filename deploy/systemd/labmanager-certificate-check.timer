@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily LabManager TLS Certificate Check
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 Europe/Istanbul
+Persistent=true
+AccuracySec=1min
+Unit=labmanager-certificate-check.service
+
+[Install]
+WantedBy=timers.target

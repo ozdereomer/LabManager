@@ -89,12 +89,21 @@ test_route LabManagerRestoreStale critical restore
 test_route LabManagerBackupMetricsMissing warning backup
 test_route LabManagerRestoreMetricsMissing warning restore
 
+echo "--- CERTIFICATE SECURITY ALERT ROUTING ---"
+
+test_route LabManagerTLSCertificateExpiringSoon warning tls
+test_route LabManagerTLSCAExpiringSoon warning tls
+test_route LabManagerTLSCertificateInvalid critical tls
+test_route LabManagerTLSCertificateCheckFailed critical tls
+test_route LabManagerTLSCertificateCheckStale warning tls
+test_route LabManagerTLSCertificateMetricsMissing critical tls
+
 echo "--- DEFAULT ROUTING ---"
 
 test_route LabManagerTestMissingSeverity missing test
 test_route LabManagerTestUnknownSeverity info test
 
-if [[ "$PASSED" -ne 19 ]]; then
+if [[ "$PASSED" -ne 25 ]]; then
     echo "FAIL: Unexpected test count: $PASSED"
     exit 1
 fi

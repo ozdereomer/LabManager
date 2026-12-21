@@ -1,0 +1,563 @@
+rule_files:
+- ../rules/certificate-alerts.yml
+evaluation_interval: 15s
+tests:
+- name: Healthy server certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 31536000+0x40
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts: []
+- name: Expiring server certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 1728000+0x40
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: warning
+        component: tls
+        certificate: server
+      exp_annotations:
+        summary: LabManager TLS certificate is expiring
+        description: The server certificate expires in less than 30 days.
+- name: Renewed server certificate resolves alert
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 1728000+0x20 31536000+0x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: warning
+        component: tls
+        certificate: server
+      exp_annotations:
+        summary: LabManager TLS certificate is expiring
+        description: The server certificate expires in less than 30 days.
+  - eval_time: 5m15s
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts: []
+- name: Healthy client certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 31536000+0x40
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts: []
+- name: Expiring client certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 1728000+0x40
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: warning
+        component: tls
+        certificate: client
+      exp_annotations:
+        summary: LabManager TLS certificate is expiring
+        description: The client certificate expires in less than 30 days.
+- name: Renewed client certificate resolves alert
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 1728000+0x20 31536000+0x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: warning
+        component: tls
+        certificate: client
+      exp_annotations:
+        summary: LabManager TLS certificate is expiring
+        description: The client certificate expires in less than 30 days.
+  - eval_time: 5m15s
+    alertname: LabManagerTLSCertificateExpiringSoon
+    exp_alerts: []
+- name: Healthy certificate authority
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="ca"}
+    values: 157680000+0x40
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCAExpiringSoon
+    exp_alerts: []
+- name: Expiring certificate authority
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="ca"}
+    values: 5184000+0x40
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCAExpiringSoon
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCAExpiringSoon
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: warning
+        component: tls
+        certificate: ca
+      exp_annotations:
+        summary: LabManager TLS certificate authority is expiring
+        description: The certificate authority expires in less than 90 days.
+- name: Valid ca certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="ca"}
+    values: 1+0x20
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+- name: Invalid ca certificate and recovery
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="ca"}
+    values: 0+0x4 1+0x15
+  alert_rule_test:
+  - eval_time: 45s
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+        certificate: ca
+      exp_annotations:
+        summary: LabManager TLS certificate is invalid
+        description: The ca certificate failed validation.
+  - eval_time: 1m15s
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+- name: Valid server certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 1+0x20
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+- name: Invalid server certificate and recovery
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 0+0x4 1+0x15
+  alert_rule_test:
+  - eval_time: 45s
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+        certificate: server
+      exp_annotations:
+        summary: LabManager TLS certificate is invalid
+        description: The server certificate failed validation.
+  - eval_time: 1m15s
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+- name: Valid client certificate
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 1+0x20
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+- name: Invalid client certificate and recovery
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 0+0x4 1+0x15
+  alert_rule_test:
+  - eval_time: 45s
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+        certificate: client
+      exp_annotations:
+        summary: LabManager TLS certificate is invalid
+        description: The client certificate failed validation.
+  - eval_time: 1m15s
+    alertname: LabManagerTLSCertificateInvalid
+    exp_alerts: []
+- name: Successful certificate collection
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_check_success{job="node-exporter",instance="node-exporter:9100"}
+    values: 1+0x20
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: LabManagerTLSCertificateCheckFailed
+    exp_alerts: []
+- name: Certificate collection failure and recovery
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_check_success{job="node-exporter",instance="node-exporter:9100"}
+    values: 0+0x4 1+0x15
+  alert_rule_test:
+  - eval_time: 45s
+    alertname: LabManagerTLSCertificateCheckFailed
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: LabManagerTLSCertificateCheckFailed
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate collection failed
+        description: The most recent certificate metric collection failed.
+  - eval_time: 1m15s
+    alertname: LabManagerTLSCertificateCheckFailed
+    exp_alerts: []
+- name: Recent certificate check
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_check_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}
+    values: 0+0x40
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateCheckStale
+    exp_alerts: []
+- name: Overdue certificate check
+  interval: 15s
+  input_series:
+  - series: labmanager_tls_check_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}
+    values: -100000+0x40
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateCheckStale
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateCheckStale
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: warning
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate check is overdue
+        description: No certificate check has been recorded within the last 26 hours.
+- name: All eight certificate metrics available
+  interval: 15s
+  input_series:
+  - &id001
+    series: up{job="node-exporter",instance="node-exporter:9100"}
+    values: 1+0x40
+  - &id009
+    series: labmanager_tls_check_success{job="node-exporter",instance="node-exporter:9100"}
+    values: 1+0x40
+  - &id002
+    series: labmanager_tls_check_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}
+    values: 0+0x40
+  - &id003
+    series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="ca"}
+    values: 1+0x40
+  - &id004
+    series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="ca"}
+    values: 31536000+0x40
+  - &id005
+    series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 1+0x40
+  - &id006
+    series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="server"}
+    values: 31536000+0x40
+  - &id007
+    series: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 1+0x40
+  - &id008
+    series: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="client"}
+    values: 31536000+0x40
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+- name: 'Missing metric: labmanager_tls_check_success{job="node-exporter",instance="node-exporter:9100"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - *id007
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_check_timestamp_seconds{job="node-exporter",instance="node-exporter:9100"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - *id007
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="ca"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id002
+  - *id004
+  - *id005
+  - *id006
+  - *id007
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="ca"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id002
+  - *id003
+  - *id005
+  - *id006
+  - *id007
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="server"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id002
+  - *id003
+  - *id004
+  - *id006
+  - *id007
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="server"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id007
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_certificate_valid{job="node-exporter",instance="node-exporter:9100",certificate="client"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - *id008
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: 'Missing metric: labmanager_tls_certificate_expiry_timestamp_seconds{job="node-exporter",instance="node-exporter:9100",certificate="client"}'
+  interval: 15s
+  input_series:
+  - *id001
+  - *id009
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - *id007
+  alert_rule_test:
+  - eval_time: 4m45s
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: All certificate metrics missing
+  interval: 15s
+  input_series:
+  - *id001
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        job: node-exporter
+        instance: node-exporter:9100
+        severity: critical
+        component: tls
+      exp_annotations:
+        summary: LabManager TLS certificate metrics are missing
+        description: Node Exporter is reachable but required certificate metrics are missing.
+- name: Node Exporter unavailable
+  interval: 15s
+  input_series:
+  - series: up{job="node-exporter",instance="node-exporter:9100"}
+    values: 0+0x40
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: LabManagerTLSCertificateMetricsMissing
+    exp_alerts: []
