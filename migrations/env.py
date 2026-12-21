@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from app.database_tls import tls_connect_args
 from app.models import Base
 
 config = context.config
@@ -43,6 +44,7 @@ def run_migrations_online():
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=tls_connect_args(configuration["sqlalchemy.url"]),
     )
 
     with connectable.connect() as connection:

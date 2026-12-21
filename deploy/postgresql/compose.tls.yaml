@@ -1,0 +1,12 @@
+# Apply only after server certificates and SCRAM have been verified.
+services:
+  api:
+    environment:
+      LABMANAGER_DB_TLS_CA: /run/labmanager-db/ca.crt
+    volumes:
+      - type: bind
+        source: ${LABMANAGER_DB_CA_FILE:?Set the absolute path of the PostgreSQL CA}
+        target: /run/labmanager-db/ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
