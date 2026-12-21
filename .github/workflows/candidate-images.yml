@@ -1,0 +1,57 @@
+name: Candidate image security
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/security-review]
+    paths:
+      - '.github/workflows/candidate-images.yml'
+      - 'Dockerfile'
+      - 'requirements*.lock'
+      - 'deploy/**/Dockerfile'
+      - 'deploy/prometheus/*.patch'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        context: ['.', deploy/postgresql, deploy/redis, deploy/grafana, deploy/prometheus]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Build local candidate
+        env:
+          CONTEXT: ${{ matrix.context }}
+        run: docker build --tag labmanager-candidate:review "$CONTEXT"
+
+      - name: Verify scanner distribution
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o trivy.tar.gz \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz" | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy
+
+      - name: Check image for high and critical vulnerabilities
+        working-directory: ${{ runner.temp }}
+        run: |
+          ./trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL \
+            --no-progress --format json --output findings.json labmanager-candidate:review
+          jq -r '[.Results[]?.Vulnerabilities[]?] | unique_by(.PkgName, .VulnerabilityID)[] |
+            [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "unfixed")] | @tsv' \
+            findings.json > findings.tsv
+          if [ -s findings.tsv ]; then
+            cat findings.tsv
+            while IFS=$'\t' read -r severity advisory package installed fixed; do
+              echo "::error::$severity $advisory $package $installed (fix $fixed)"
+            done < <(head -n 10 findings.tsv)
+            exit 1
+          fi
