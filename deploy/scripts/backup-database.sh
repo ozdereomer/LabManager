@@ -75,13 +75,14 @@ log "Starting PostgreSQL backup."
 # Use the local PostgreSQL socket with a dedicated login and a protected
 # in-container passfile. Refuse trust, peer and inherited credentials.
 docker exec --user postgres "$CONTAINER" sh -eu -c '
-    unset PGPASSWORD PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
+    unset PGPASSWORD PGSERVICE PGSERVICEFILE PGHOST PGHOSTADDR PGOPTIONS
     export PGPASSFILE=/run/labmanager-backup/pgpass
     export PGREQUIREAUTH=scram-sha-256 PGCONNECT_TIMEOUT=5
     test -f "$PGPASSFILE" && test ! -L "$PGPASSFILE" || exit 1
     test -s "$PGPASSFILE"
     test "$(stat -c "%u:%a:%h" "$PGPASSFILE")" = "$(id -u):600:1"
-    exec pg_dump --host=/var/run/postgresql --port=5432 "$@"
+    # libpq matches localhost in pgpass for its default Unix socket.
+    exec pg_dump --port=5432 "$@"
 ' sh \
     --username="$DB_USER" \
     --dbname="$DB_NAME" \
