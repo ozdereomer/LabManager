@@ -1,6 +1,6 @@
 # LabManager v1.0.0 • sürüm takip kaydı
 
-21 Aralık 2026 UTC • dizzy • feature/security-review • başlangıç 46ccefd
+Son güncelleme 22 Aralık 2026 UTC • dizzy • feature/security-review • başlangıç 46ccefd
 **Karar: NO-GO.** İşaretler yalnız kanıtlanan kontrolleri gösterir. Geçmişte bildirilen 354 yürütüm, 51 skip, 941 satırlık restore ve gerçek e-posta akışı yeni test sayısına dahil değildir.
 
 ## 4.6.4.3 • Production yedek ve yapılandırma
@@ -8,8 +8,8 @@
 - [x] Ubuntu 22.04.5, Docker ve nginx aktif. API loopback /health healthy. 5432, 8001, 9090, 9093, 3000 ve 80 loopback üzerinde. 3001, 8000 ve 9443 IPv4 ve IPv6 wildcard dinliyor. Firewall ve gerçek erişim kapsamı henüz bilinmiyor.
 - [x] Üç timer planlı. Günlük backup 00:00, haftalık restore Pazar 01:00, sertifika kontrolü 02:00 UTC. Son üç service Result=success, ExecMainStatus=0, drop-in yok, reload gerekmiyor. Altı unit ve kurulu sertifika betiği kaynakla byte düzeyinde aynı.
 - [x] Textfile metriklerinde son başarılar backup 21 Aralık, restore 20 Aralık. 31 yedek, son dump 13192 bayt, backup dizini 0700, .env 0600, dört sbin betiği 0750. Ev dizinindeki eski manuel dump 0600, saklama kapsamını incele.
-- [ ] sudo -n parola istiyor. Her arşiv için sahip, mod, link, boş dosya ve tam SHA256SUMS doğrulaması, kurulu ayrıcalıklı betiklerle onaylı sürüm karşılaştırması bekliyor. Kaynaktaki restore değişikliği henüz kurulu kabul edilmemeli.
-- [ ] Docker container, health, image ID, mount, network ve runtime ayarlarını adaylarla karşılaştır. PostgreSQL sürümünü, revision ve aktif oturumların TLS durumunu doğrula.
+- [x] Operatör, 22 Aralık'ta ikinci SSH terminalinde 32 arşivin denetimden geçtiğini bildirdi. En yeni dizin labmanager-20261222T000014Z. Dört kurulu betik 46ccefd ile aynı. Bu sonuç sahiplik, izinler, dosya türü, link sayısı, boş olmayan dosyalar ve dump SHA-256 karşılaştırmasını kapsar. Yeni restore adayı henüz kurulu değil.
+- [ ] Dokuz çalışan container için uptime kanıtı alındı. İmaj ID, mount, network, UID, yetkiler ve kaynak sınırlarını ayrıca doğrula. PostgreSQL 17.12, tek revision a71c92e4b605 ve ssl off önceki salt okunur bağlantıda doğrulandı.
 - [x] Disk %79, 21 GiB boş, RAM yaklaşık 13 GiB kullanılabilir. Paket sensörü anlık 48 °C. Hostta 12 timeout zombie aynı ebeveyne bağlı, 14 paket güncellemesi ve reboot işareti mevcut.
 - [ ] Zombie kaynağı, disk artışı, sıcaklık trendi ve firewall kapsamını incele. Bakım penceresi ve onay olmadan güncelleme veya reboot yapma.
 
@@ -100,3 +100,32 @@ Başlangıçta yerel ve uzak HEAD eşleşti, çalışma alanı temiz, yarım Git
 - [Aday imaj workflow](https://github.com/ozdereomer/LabManager/actions/runs/50868621178) içinde non-root PostgreSQL entegrasyon ve SCRAM restore adımı geçti. Redis taraması temiz. HIGH/CRITICAL paket-sürüm-bulgu sayısı API 52, PostgreSQL 74, Grafana 14, Prometheus 6. PostgreSQL libxml2 kritik bulgusu açık. İlk bildirimlerde Go stdlib kritik bulgusu artık görünmüyor. Tüm bulguların kapatıldığı anlamına gelmez.
 - Yeni adayda deploy/prometheus/dependencies.patch ve Dockerfile için Go 1.27.5 ve x/net 0.64.0 bağımlılıkları sabitlendi. CI aynı imajdaki promtool ile kuralları sınayacak. Kilitli pip wheel içinde setuptools 70.3.0 doğrulandı. API production katmanında pip kaldırılıyor, build ve test aşamaları korunuyor.
 - Geri dönüş için son doğrulanmış referans 6616157. Gerektiğinde yeni commitleri ters sırayla revert et. Production servisi ya da DB değiştirilmedi. 4.6.4.3 kök yetkili denetim, canlı container envanteri ve PR erişimi bekleniyor.
+### 22 Aralık • c697a0e
+
+- Yerel ve uzak feature/security-review eşleşti. Gitleaks 42 commit ve yeni aday dosya kümesinde temiz. Git nesneleri, diff, workflow shell sözdizimi, üç Prometheus patch hash değeri ve upstream kaynak üzerinde git apply --check doğrulandı.
+- 8d201b4 API production imajından pip kaldırıldı. c697a0e Prometheus Go bağımlılıklarını ve testlerini güncelledi. [Uygulama CI 51008542792](https://github.com/ozdereomer/LabManager/actions/runs/51008542792) ve [imaj kontrolü 51008542764](https://github.com/ozdereomer/LabManager/actions/runs/51008542764) bu SHA için geçerli. Aynı işlerin yeni yürütümünü başlatmadan bu kimlikleri kontrol et.
+- Uygulama CI tamamlandı. Backend, frontend ve monitoring olmak üzere üç job başarılı, sıfır başarısız. Yerel pytest veya Vitest tekrar edilmedi. Jobs API test sayısı ve coverage döndürmediği için 250 ve 212 sayıları önceki yerel koşuya aittir.
+- İmaj kontrolü iki başarılı, üç başarısız job ile sonuçlandı. Prometheus altı eşleşmeden sıfıra indi ve aday promtool kural testi geçti. Redis temiz. PostgreSQL entegrasyon ve SCRAM restore adımı geçti, imaj taraması başarısız. HIGH/CRITICAL paket, sürüm ve bulgu eşleşmeleri API 53, PostgreSQL 82 ve Grafana 14. Farklı tarama tarihleri doğrudan kod regresyonu kanıtı sayılmaz.
+- API bildirimlerinde önceki setuptools görünmüyor. libsystemd0, libsqlite3-0, libc ve ncurses örneklerinde düzeltme yok. PostgreSQL libxml2 CVE-2026-6653 kritik ve açık. Grafana'nın güncel resmi digestinde gömülü Go stdlib, x/net ve Tempo bulguları devam ediyor. Tam rapor incelemesi, üretici düzeltmeleri veya onaylı alternatif imaj ve uyumluluk testi gerekli. Tarama istisnası eklenmedi.
+- İzleme listesindeki 21 kabul grubundan 9'u tamamlandı. Eşit ağırlıklı tahmin yaklaşık %43. Üretim onayı verilmedi. Production değişikliği veya geri dönüş yapılmadı.
+- Devam noktası 4.6.4.3. Güvenilir terminalde incelenmiş deploy/scripts/audit-backups.py ile 32 arşiv kaydını ve kurulu betiklerin başlangıç sürümünü doğrula. Canlı imaj ID ve health envanteri, HBA ve cipher politikası için yönetici kanıtı al. 4.6.6 ve TLS provasında production verisini değiştirme. Önceki CI işlerini yeni kod veya yeni bağımlılık verisi olmadan tekrarlama.
+- GitHub API yazma erişimi bekleniyor. PR henüz açılmadı. Sonuç günlüğü bu commitin testlerinden sonra yerel olarak güncellendi. Yeni onaylı düzeltmeyle birlikte gönder. Geri dönüş gerekirse c697a0e ve 8d201b4 değişikliklerini bu sırayla revert et. Canlı sürüm etkilenmedi.
+
+
+### 22 Aralık • 4.6.4.3 operatör kanıtı
+
+İkinci SSH oturumundan aktarılan çıktı kullanıldı. Denetim ve docker ps tekrar çalıştırılmadı. Son yedek zaman damgası 22 Aralık 00:00:14 UTC. 32 arşiv ve son zaman damgası textfile metriğiyle uyumlu. PG-SEC-08 için kurulu izin ve içerik kontrolü kapandı. SHA-256 eşleşmesi tek başına bağımsız imza, şifreleme veya başarılı restore kanıtı vermez. 20 Aralık haftalık restore metriği en yeni arşivden önceye aittir.
+
+| Container | Çalışma süresi | Docker health çıktısı |
+|---|---|---|
+| labmanager-api | 13 gün | Belirtilmedi |
+| prometheus | 13 gün | Belirtilmedi |
+| node-exporter | 13 gün | Belirtilmedi |
+| grafana | 2 hafta | Belirtilmedi |
+| labmanager-redis | 2 hafta | healthy |
+| postgres-db | 2 hafta | healthy |
+| labmanager-alertmanager | 2 hafta | healthy |
+| uptime-kuma | 6 hafta | healthy |
+| portainer | 6 hafta | Belirtilmedi |
+
+Kontrol noktası c697a0e. Önceki bölümlerdeki arşiv ve script doğrulama bekleyişi bu kayıtla sona erdi. 4.6.5 kaynak kontrolleri korunuyor. 4.6.6 için güncel kimlik doğrulamalı yedek, TLS ve kurtarma denemeleri izole ortamda yürütülecek. Canlı HBA, volume ve şifreleme denetimleri ayrıca bekliyor. Tamamlanan 10/21 kabul grubu yaklaşık %48.
