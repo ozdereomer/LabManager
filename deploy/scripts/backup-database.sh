@@ -6,7 +6,7 @@ umask 077
 BACKUP_DIR="/var/backups/labmanager/database"
 CONTAINER="postgres-db"
 DB_NAME="labmanager"
-DB_USER="labmanager_user"
+DB_USER="labmanager_backup"
 RETENTION_DAYS=30
 
 log() {
@@ -14,14 +14,24 @@ log() {
         "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*"
 }
 
-if [[ "$EUID" -ne 0 ]]; then
-    log "ERROR: Run this script as root."
+if [[ "$EUID" -eq 0 && "$#" -eq 0 ]]; then
+    test ! -L "$BACKUP_DIR"
+    install -d -m 700 -o root -g root "$BACKUP_DIR"
+elif [[ "$EUID" -ne 0 && "$#" -eq 3 && "$1" = --isolated-test ]]; then
+    [[ "$2" =~ ^labmanager-postgres-ci-[0-9]+-[0-9]+$ ]]
+    CONTAINER="$2"
+    DB_NAME=labmanager_integration_test
+    BACKUP_DIR="$3"
+    test -d "$BACKUP_DIR"
+    test ! -L "$BACKUP_DIR"
+    test "$(stat -c '%u:%a' "$BACKUP_DIR")" = "$EUID:700"
+else
+    log "ERROR: Production backup requires root and no arguments."
     exit 1
 fi
 
-install -d -m 700 -o root -g root "$BACKUP_DIR"
-
-exec 9>"$BACKUP_DIR/.backup.lock"
+test ! -L "$BACKUP_DIR/.backup.lock"
+exec 9>>"$BACKUP_DIR/.backup.lock"
 
 log "Waiting for database backup lock."
 
@@ -62,7 +72,17 @@ trap 'exit 143' TERM
 
 log "Starting PostgreSQL backup."
 
-docker exec "$CONTAINER" pg_dump \
+# Use the local PostgreSQL socket with a dedicated login and a protected
+# in-container passfile. Refuse trust, peer and inherited credentials.
+docker exec --user postgres "$CONTAINER" sh -eu -c '
+    unset PGPASSWORD PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
+    export PGPASSFILE=/run/labmanager-backup/pgpass
+    export PGREQUIREAUTH=scram-sha-256 PGCONNECT_TIMEOUT=5
+    test -f "$PGPASSFILE" && test ! -L "$PGPASSFILE" || exit 1
+    test -s "$PGPASSFILE"
+    test "$(stat -c "%u:%a:%h" "$PGPASSFILE")" = "$(id -u):600:1"
+    exec pg_dump --host=/var/run/postgresql --port=5432 "$@"
+' sh \
     --username="$DB_USER" \
     --dbname="$DB_NAME" \
     --no-password \
@@ -93,6 +113,11 @@ chmod 600 "$TEMP_DIR/SHA256SUMS"
 
 mv -T -- "$TEMP_DIR" "$FINAL_DIR"
 
+
+if [[ "$EUID" -ne 0 ]]; then
+    log "Isolated backup complete. Retention disabled for fixtures."
+    exit 0
+fi
 
 log "Applying ${RETENTION_DAYS}-day retention policy."
 

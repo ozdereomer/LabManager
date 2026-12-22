@@ -2545,7 +2545,15 @@ The production PostgreSQL container is expected to be
 named postgres-db, with database labmanager and database
 user labmanager_user.
 
-Review these deployment assumptions before installation.
+**Do not install the new scripts until the backup login is ready.**
+The candidate requires a separate labmanager_backup login using SCRAM
+on the local socket and a read-only passfile at
+/run/labmanager-backup/pgpass inside postgres-db. The file must belong
+to the container postgres user with mode 0600. Provision it outside Git.
+Grant only schema usage and SELECT on all required tables and sequences.
+Verify future grants, role membership, HBA ordering and authenticated
+restoration in isolation before replacing the installed scripts.
+See [release controls](docs/release-runbook.md).
 
 Run the following commands from the repository root.
 

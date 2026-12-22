@@ -180,6 +180,9 @@ fi
 
 test "$(query "SELECT count(*) FROM pg_tables WHERE schemaname = 'public';")" = "0"
 
+# pg_dump preserves grants, but cluster roles are not part of a database dump.
+query 'CREATE ROLE labmanager_backup NOLOGIN;'
+
 log "Restoring database archive."
 
 docker exec -i "$RESTORE_CONTAINER" pg_restore \
@@ -231,5 +234,9 @@ log "Constraint validation: PASS"
 log "Migration version: $(query 'SELECT version_num FROM alembic_version;')"
 if [[ "$EUID" -ne 0 ]]; then
     test "$(query 'SELECT token_version FROM public.users;')" = "7"
+fi
+if [[ "${LABMANAGER_TEST_DB_SECURITY:-0}" = 1 && "$EUID" -ne 0 ]]; then
+    test "$(query "SELECT has_table_privilege('labmanager_backup','public.users','SELECT')
+                        AND NOT has_table_privilege('labmanager_backup','public.users','UPDATE');")" = "t"
 fi
 log "Restore verification: PASS"

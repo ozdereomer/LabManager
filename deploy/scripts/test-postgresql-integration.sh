@@ -102,6 +102,7 @@ docker run -d \
     --memory 512m \
     --cpus 1 \
     --tmpfs /var/lib/postgresql/data:rw,size=256m,mode=1777 \
+    --tmpfs /run/labmanager-backup:rw,nosuid,nodev,noexec,size=1m,mode=1777 \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
     -e POSTGRES_DB="$TEST_DB" \
     -e POSTGRES_USER="$TEST_USER" \
@@ -164,17 +165,21 @@ if [[ "${LABMANAGER_TEST_RESTORE:-0}" = 1 ]]; then
     echo "Verifying a disposable archive from the integration database..."
     umask 077
     RESTORE_DIR="$(mktemp -d)"
-    ARCHIVE="$RESTORE_DIR/labmanager-$(date -u +%Y%m%dT%H%M%SZ)"
-    mkdir -m 700 "$ARCHIVE"
     docker exec "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
         -U "$TEST_USER" -d "$TEST_DB" -c \
         "INSERT INTO users (email, hashed_password, is_active, token_version)
          VALUES ('restore@example.invalid', 'disabled', false, 7)"
-    docker exec "$POSTGRES_CONTAINER" pg_dump -Fc -U "$TEST_USER" "$TEST_DB" \
-        > "$ARCHIVE/database.dump"
-    docker exec -i "$POSTGRES_CONTAINER" pg_restore --list \
-        < "$ARCHIVE/database.dump" > "$ARCHIVE/archive-list.txt"
-    (cd "$ARCHIVE" && sha256sum database.dump > SHA256SUMS)
+    if [[ "${LABMANAGER_TEST_DB_SECURITY:-0}" = 1 ]]; then
+        source deploy/scripts/test-postgresql-security.sh
+    else
+        ARCHIVE="$RESTORE_DIR/labmanager-$(date -u +%Y%m%dT%H%M%SZ)"
+        mkdir -m 700 "$ARCHIVE"
+        docker exec "$POSTGRES_CONTAINER" pg_dump -Fc -U "$TEST_USER" "$TEST_DB" \
+            > "$ARCHIVE/database.dump"
+        docker exec -i "$POSTGRES_CONTAINER" pg_restore --list \
+            < "$ARCHIVE/database.dump" > "$ARCHIVE/archive-list.txt"
+        (cd "$ARCHIVE" && sha256sum database.dump > SHA256SUMS)
+    fi
     LABMANAGER_RESTORE_IMAGE="$(docker inspect --format '{{.Image}}' "$POSTGRES_CONTAINER")" \
         bash deploy/scripts/verify-database-backup.sh --isolated-test "$RESTORE_DIR"
 fi
