@@ -129,3 +129,11 @@ Başlangıçta yerel ve uzak HEAD eşleşti, çalışma alanı temiz, yarım Git
 | portainer | 6 hafta | Belirtilmedi |
 
 Kontrol noktası c697a0e. Önceki bölümlerdeki arşiv ve script doğrulama bekleyişi bu kayıtla sona erdi. 4.6.5 kaynak kontrolleri korunuyor. 4.6.6 için güncel kimlik doğrulamalı yedek, TLS ve kurtarma denemeleri izole ortamda yürütülecek. Canlı HBA, volume ve şifreleme denetimleri ayrıca bekliyor. Tamamlanan 10/21 kabul grubu yaklaşık %48.
+
+### 22 Aralık • 21e13c0 güvenlik regresyonu
+
+- [Uygulama iş akışı](https://github.com/ozdereomer/LabManager/actions/runs/51012088807) 3 başarılı, 0 başarısız. [İmaj karşılaştırması](https://github.com/ozdereomer/LabManager/actions/runs/51012088614) 2 başarılı, 5 başarısız job. Debian PostgreSQL test adımı geçti, Trivy adımı başarısız. Redis ve Prometheus taramaları temiz. Debian API 53, PostgreSQL 82, Grafana 14 paket-sürüm-bulgu eşleşmesi. Sayılar CVE bazında tekilleştirilmiş toplam değildir.
+- PostgreSQL 17 testinde ayrı LOGIN rolü, SELECT yetkisi, yerel socket SCRAM, 0600 passfile ve hatalı kimlik bilgileri denendi. Trust, eksik dosya, yanlış parola ve geniş izinli dosya ile backup reddi geçti. Yeni backup ve restore betiklerinin izole yolu, sentetik kullanıcının token_version=7 değeri ve geri yüklenen backup ACL kontrolü geçti. Veritabanı sahibi production rolünü değiştirmedik. Root kurulum ve retention yolu bu denemenin dışında.
+- Geçici CA ve sunucu sertifikasıyla TLS 1.2, TLS 1.3, kanal bağlama, SQLAlchemy ve Alembic current geçti. Plaintext, yanlış hostname ve güvenilmeyen CA reddedildi. Bu test canlı HBA kurallarını değiştirmedi. Gerçek sertifika değişimi ve geri dönüş onayı açık.
+- Alpine API ilk build başarısız. Resmi amd64 katmanında GID 999 ping grubuna ayrılmış. Alternatif imaj için UID/GID 10001 seçildi. PostgreSQL Alpine ilk entegrasyon adımı da başarısız, taramada 30 eşleşme vardı. Root geçiş yardımcısı gosu imajda doğrulandı ve yeni non-root adayından çıkarıldı. Her iki düzeltme için yeniden doğrulama gerekli. [Risk değerlendirmesi](image-security.md) düzeltmesiz kayıtları ve doğrulama adımlarını içerir.
+- Sistemde yüklü betikler operatörün doğruladığı 46ccefd sürümünde. Ön koşullar sağlanmadan yeni betikleri kurma. Uygulama ve DB için Debian varsayılanı korundu. Alternatif imajlar üretim için onaylanmadı.

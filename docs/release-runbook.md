@@ -48,3 +48,11 @@ The operator-verified scripts match 46ccefd. Keep them installed until the trans
 ## Distribution compatibility
 
 The default build remains Debian. The Alpine images are disposable comparison builds only. Never point the PostgreSQL alternative at an existing data volume. A change of libc, collation provider, locale, extension compatibility or UID requires a separate decision, logical migration exercise, index and sort validation, rollback test and approval. The comparison does not permit a production deployment.
+
+## Operator evidence without secrets
+
+Use a reviewed copy of deploy/scripts/audit-runtime.py on the Docker host with `sudo /usr/bin/python3 -I -B deploy/scripts/audit-runtime.py`. The command reads the selected Docker fields and effective process attributes. A non-zero exit or an unverified line means missing evidence. It never requests environment variables or health logs. A zero resource limit can mean unlimited. A wildcard listener does not establish public reachability. Check actual firewall and Docker forwarding policies separately.
+
+Only if an existing authorized local PostgreSQL auditor can already read the HBA view, add `--db-role` with that role. Use `--db-only` for a subsequent database-only check. The query uses a read-only transaction and returns aggregate counts without HBA contents. Counts describe configured rules, not first-match outcomes. Review rule order privately. Do not enable trust or grant elevated privileges to make this probe succeed.
+
+To reproduce the authenticated candidate checks, use an isolated, non-root Docker runner with LABMANAGER_TEST_RESTORE=1, LABMANAGER_TEST_DB_SECURITY=1 and LABMANAGER_POSTGRES_TEST_IMAGE set to the previously built local candidate. Run deploy/scripts/test-postgresql-integration.sh. It creates a new internal network and a tmpfs database. The security helper is sourced only after the runner has checked the database identity. It replaces HBA rules **only inside that disposable database**. Never run the helper directly or copy the test HBA into production.
