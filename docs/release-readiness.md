@@ -91,3 +91,12 @@ Kapsam yalnız CI tarafından oluşturulan imajlardır. Kurulu imaj kimlikleri v
 - PostgreSQL CVE-2025-68121 için Go bağımlılığının kaynağını doğrula. Yeni aday yalnız postgres kullanıcısıyla çalışır ve root başlangıç yardımcısı gosu içermez. Önceden hazırlanmış, doğru UID ile yazılabilir bir dizin gerekir. Production volume üzerinde otomatik chown yapma. CI bu adayı ayrıca geçici veri dizininde sınar.
 - API ve PostgreSQL glibc/OpenSSL güncellemesi ve non-root adayı için yeni tarama gerekli. Grafana 13.4.0 Go ve Tempo bulgularının tamamını kapatmadı. Üretici sürümünü takip et. API setuptools uyarısının imajdaki konumunu incele. Sadece taramayı geçirmek için sistem bileşenlerini silme veya bulguları gizleme.
 - Ana hedef hâlâ NO-GO. Kullanıcının ayrı onayı olmadan production değişikliği, main merge, release veya deployment yapılmayacak.
+
+### 22 Aralık • kesintiden kurtarma ve 6616157
+
+Başlangıçta yerel ve uzak HEAD eşleşti, çalışma alanı temiz, yarım Git işlemi yok. Önceki kaynak yedeği ve yeni HEAD arşivi doğrulandı. API /health 200, üç timer aktif. 22 Aralık backup metriği başarılı, 32 arşiv bildiriyor. Disk %79 ve 12 zombie. Bu metrikler arşivlerin kontrol toplamı yerine kullanılamaz.
+
+- [Uygulama CI](https://github.com/ozdereomer/LabManager/actions/runs/50868621513) üç başarılı job ile tamamlandı. Backend, frontend/E2E, monitoring ve izole restore adımları geçti. Kesintiden sonra bu koşular yeniden başlatılmadı.
+- [Aday imaj workflow](https://github.com/ozdereomer/LabManager/actions/runs/50868621178) içinde non-root PostgreSQL entegrasyon ve SCRAM restore adımı geçti. Redis taraması temiz. HIGH/CRITICAL paket-sürüm-bulgu sayısı API 52, PostgreSQL 74, Grafana 14, Prometheus 6. PostgreSQL libxml2 kritik bulgusu açık. İlk bildirimlerde Go stdlib kritik bulgusu artık görünmüyor. Tüm bulguların kapatıldığı anlamına gelmez.
+- Yeni adayda deploy/prometheus/dependencies.patch ve Dockerfile için Go 1.27.5 ve x/net 0.64.0 bağımlılıkları sabitlendi. CI aynı imajdaki promtool ile kuralları sınayacak. Kilitli pip wheel içinde setuptools 70.3.0 doğrulandı. API production katmanında pip kaldırılıyor, build ve test aşamaları korunuyor.
+- Geri dönüş için son doğrulanmış referans 6616157. Gerektiğinde yeni commitleri ters sırayla revert et. Production servisi ya da DB değiştirilmedi. 4.6.4.3 kök yetkili denetim, canlı container envanteri ve PR erişimi bekleniyor.

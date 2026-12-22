@@ -34,7 +34,7 @@ RUN scripts/compress_assets.sh \
     && test -s web/ui/embed.go \
     && grep -Fq 'var EmbedFS embed.FS' web/ui/embed.go
 
-FROM golang@sha256:e65b9442d27a8cbb2fde9128832d75154664528d8ab6b5b6e951800d613cc12a AS builder
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 
 WORKDIR /source
 
@@ -47,15 +47,15 @@ COPY --from=frontend --chown=0:0 /source /source
 RUN test "$(git rev-parse HEAD)" = "e2e28adeee2c5883d000fc82aca6008cfbf7e96d"
 COPY dependencies.patch /tmp/dependencies.patch
 
-RUN test "$(go env GOVERSION)" = "go1.27.4" \
-    && echo "484c4290ee889949ade3bc37b941ca2fa9d36f21e71f5729078a8e77869137e0  /tmp/dependencies.patch" | sha256sum -c - \
+RUN test "$(go env GOVERSION)" = "go1.27.5" \
+    && echo "c94960b88db326ffec6a915d22c344366973915498901436be19060d84e8b3b2  /tmp/dependencies.patch" | sha256sum -c - \
     && git apply --check /tmp/dependencies.patch \
     && git apply /tmp/dependencies.patch
 
 RUN go mod download \
     && go mod verify \
-    && test "$(go list -m -f '{{.Version}}' golang.org/x/net)" = "v0.62.0" \
-    && test "$(go list -m -f '{{.Version}}' golang.org/x/crypto)" = "v0.58.1-0.20261009181718-2f1f834330b2"
+    && test "$(go list -m -f '{{.Version}}' golang.org/x/net)" = "v0.64.0" \
+    && test "$(go list -m -f '{{.Version}}' golang.org/x/crypto)" = "v0.60.0"
 
 RUN set -eu; \
     test "$(go env GOHOSTOS)" = "linux"; \

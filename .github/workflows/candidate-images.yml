@@ -33,6 +33,12 @@ jobs:
           CONTEXT: ${{ matrix.context }}
         run: docker build --tag labmanager-candidate:review "$CONTEXT"
 
+      - name: Validate alert rules with the candidate promtool
+        if: matrix.context == 'deploy/prometheus'
+        env:
+          LABMANAGER_PROMETHEUS_TEST_IMAGE: labmanager-candidate:review
+        run: bash deploy/scripts/test-prometheus-alerts.sh
+
       - name: Exercise the non-root PostgreSQL candidate and SCRAM restore
         if: matrix.context == 'deploy/postgresql'
         env:
