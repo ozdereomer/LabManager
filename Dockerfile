@@ -21,8 +21,8 @@ RUN groupadd --system --gid 999 app && \
 
 FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS alpine
 RUN apk upgrade --no-cache && \
-    addgroup -S -g 999 app && \
-    adduser -S -D -H -u 999 -G app -h /app -s /sbin/nologin app
+    addgroup -S -g 10001 app && \
+    adduser -S -D -H -u 10001 -G app -h /app -s /sbin/nologin app
 
 FROM ${API_RUNTIME} AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
