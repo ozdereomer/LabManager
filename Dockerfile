@@ -68,6 +68,10 @@ CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 
 FROM base AS production
 
+# The runtime only needs the verified dependencies, not pip's vendored tools.
+RUN python -m pip uninstall --yes pip && \
+    python -c "from importlib.util import find_spec; assert find_spec('pip') is None"
+
 USER app
 
 EXPOSE 8000
