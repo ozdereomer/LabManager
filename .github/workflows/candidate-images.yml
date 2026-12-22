@@ -8,7 +8,9 @@ on:
       - '.github/workflows/candidate-images.yml'
       - 'Dockerfile'
       - 'requirements*.lock'
-      - 'deploy/**/Dockerfile'
+      - 'deploy/**/Dockerfile*'
+      - 'deploy/scripts/test-postgresql*.sh'
+      - 'deploy/scripts/*database*.sh'
       - 'deploy/prometheus/*.patch'
 
 permissions:
@@ -16,12 +18,20 @@ permissions:
 
 jobs:
   scan:
+    name: Scan ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        context: ['.', deploy/postgresql, deploy/redis, deploy/grafana, deploy/prometheus]
+        include:
+          - {name: api, context: .}
+          - {name: postgresql, context: deploy/postgresql}
+          - {name: redis, context: deploy/redis}
+          - {name: grafana, context: deploy/grafana}
+          - {name: prometheus, context: deploy/prometheus}
+          - {name: api-alpine, context: .}
+          - {name: postgresql-alpine, context: deploy/postgresql}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -31,7 +41,24 @@ jobs:
         id: build
         env:
           CONTEXT: ${{ matrix.context }}
-        run: docker build --tag labmanager-candidate:review "$CONTEXT"
+          CANDIDATE: ${{ matrix.name }}
+        run: |
+          args=()
+          case "$CANDIDATE" in
+            api-alpine) args+=(--build-arg API_RUNTIME=alpine) ;;
+            postgresql-alpine) args+=(-f deploy/postgresql/Dockerfile.alpine) ;;
+          esac
+          docker build "${args[@]}" --tag labmanager-candidate:review "$CONTEXT"
+
+      - name: Test musl wheels and Redis connectivity on the isolated API variant
+        if: matrix.name == 'api-alpine'
+        run: |
+          docker build --target test --build-arg API_RUNTIME=alpine -t labmanager-api-musl:test .
+          export JWT_SECRET_KEY="$(openssl rand -hex 48)"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m \
+            -e DATABASE_URL=sqlite:// -e JWT_SECRET_KEY labmanager-api-musl:test
+          LABMANAGER_BACKEND_TEST_IMAGE=labmanager-api-musl:test bash deploy/scripts/test-redis-integration.sh
 
       - name: Validate alert rules with the candidate promtool
         if: matrix.context == 'deploy/prometheus'
@@ -44,7 +71,14 @@ jobs:
         env:
           LABMANAGER_POSTGRES_TEST_IMAGE: labmanager-candidate:review
           LABMANAGER_TEST_RESTORE: "1"
-        run: bash deploy/scripts/test-postgresql-integration.sh
+          LABMANAGER_TEST_DB_SECURITY: "1"
+          CANDIDATE: ${{ matrix.name }}
+        run: |
+          if [[ "$CANDIDATE" == postgresql-alpine ]]; then
+            docker build --target test --build-arg API_RUNTIME=alpine -t labmanager-api-musl:test .
+            export LABMANAGER_BACKEND_TEST_IMAGE=labmanager-api-musl:test
+          fi
+          bash deploy/scripts/test-postgresql-integration.sh
 
       - name: Verify scanner distribution
         id: scanner
@@ -66,6 +100,14 @@ jobs:
             sort_by(.Severity != "CRITICAL", (.FixedVersion // "") == "", .VulnerabilityID)[] |
             [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "unfixed")] | @tsv' \
             findings.json > findings.tsv
+          {
+            echo '### High and critical vulnerabilities by package and installed version'
+            echo '~~~'
+            awk -F '\t' '{ key = $1 ($5 == "unfixed" ? " no fix listed" : " fix listed"); count[key]++ }
+              END { for (key in count) print key, count[key]; print "Total", NR }' findings.tsv
+            cat findings.tsv
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ -s findings.tsv ]; then
             cat findings.tsv
             echo "::error::HIGH or CRITICAL package findings: $(wc -l < findings.tsv)"

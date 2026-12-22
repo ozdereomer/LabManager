@@ -1,13 +1,8 @@
 # syntax=docker/dockerfile:1.14@sha256:4c68376a702446fc3c79af22de146a148bc3367e73c25a5803d453b6b3f722fb
 
-FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-
-WORKDIR /app
+# The production default remains Debian. Alpine is a CI comparison only.
+ARG API_RUNTIME=debian
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS debian
 
 # Apply targeted Debian security updates
 RUN apt-get -o APT::Update::Error-Mode=any update && \
@@ -17,6 +12,25 @@ RUN apt-get -o APT::Update::Error-Mode=any update && \
         login.defs \
         passwd && \
     rm -rf /var/lib/apt/lists/*
+
+# Create a dedicated non-root runtime identity
+RUN groupadd --system --gid 999 app && \
+    useradd --system --uid 999 --gid app \
+        --home-dir /app --no-create-home \
+        --shell /usr/sbin/nologin app
+
+FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS alpine
+RUN apk upgrade --no-cache && \
+    addgroup -S -g 999 app && \
+    adduser -S -D -H -u 999 -G app -h /app -s /sbin/nologin app
+
+FROM ${API_RUNTIME} AS base
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
 
 # Install hash-verified build tooling
 COPY --chown=0:0 --chmod=644 requirements-build.lock .
@@ -35,12 +49,6 @@ RUN python -m pip install \
     --only-binary=:all: \
     -r requirements.lock && \
     python -m pip check
-
-# Create a dedicated non-root runtime identity
-RUN groupadd --system --gid 999 app && \
-    useradd --system --uid 999 --gid app \
-        --home-dir /app --no-create-home \
-        --shell /usr/sbin/nologin app
 
 # Application source must not be owned by the runtime user
 COPY --chown=0:0 --chmod=u=rwX,go=rX app/ ./app/
