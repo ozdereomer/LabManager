@@ -145,3 +145,12 @@ Kontrol noktası c697a0e. Önceki bölümlerdeki arşiv ve script doğrulama bek
 - Yeni audit-runtime.py sentetik testlerinde 4 başarılı, 0 başarısız. Operatörün sunduğu container uptime verisinden gerçek UID, imaj ve yetki sınırları çıkarılmadı.
 - Redis adayında açık kullanıcı, salt okunur kök, capability sınırı ve PID sınırı eklendi. Compose doğrulandı. Backup ve restore için iki servis ve iki timer özel systemd unit dizininde, ExecStart ve ExecStopPost yolları çalışma kopyasına eşlenerek systemd-analyze verify kontrolünden geçti. Kurulu betikler root:root 0750 olduğundan doğrudan kullanıcı denetimi izin hatası verdi. Aday unitler kurulmadı veya başlatılmadı.
 - Geri dönüş sınırı c6a8698. Çalışan servisler ve PostgreSQL verileri korunuyor. Deployment, schema migration, ana branch birleştirmesi veya reboot yapılmadı.
+
+### 22 Aralık • 231608e SSH kontrol noktası
+
+Ana branch 46ccefd. Son feature commitleri 0aa981c ve 231608e. GitHub SSH push, git fsck ve git diff --check başarılı. Gitleaks 49 committe temiz. Önceki c6a8698 uygulama CI sonucu başarılı. Production değişmedi. Adayı geri çekmek için 231608e ve 0aa981c bu sırayla revert edilebilir.
+
+- [Uygulama CI](https://github.com/ozdereomer/LabManager/actions/runs/51017349943) ve [imaj karşılaştırması](https://github.com/ozdereomer/LabManager/actions/runs/51017349824) için önce bu çalışmalara bak. Aynı commit için tekrar workflow başlatma.
+- Son dosya yapılandırma kontrolünde Redis DS-0002 kapandı. 7 DS-0026 LOW, 0 HIGH ve 0 CRITICAL kaldı. Bu sonuç Dockerfile yapılandırmasına aittir. İmaj taramaları ayrı tutuldu. Önceki taramadan beri Python ve npm paket kilitleri aynı.
+- PG-SEC-08 tamamlandı. Yeni kontrol yalnız runtime görünümü ve yetkili HBA özetidir. 32 arşiv denetimi veya docker ps tekrar istenmemeli. Yönetici raporundaki unverified alanlarını doğrulanmış sayma.
+- İlk Redis runtime denemesi UID/GID, ACL dosyası ve 0640 denetiminden sonra ilk PING aşamasında başarısız. Önceki koşu bu aşamadaki nedeni ayırmıyordu. Testte artık Compose ile uyumlu açık yazılabilir /data volume, stdin üzerinden test kimliği ve ayrı yaşam döngüsü / kimlik doğrulama hata denetimleri var. AOF geri dönüşünü yalnız başarılı CI adımıyla doğrula.

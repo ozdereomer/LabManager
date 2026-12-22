@@ -6,6 +6,7 @@ trap 'echo "::error::Disposable Redis test failed at line $LINENO" >&2' ERR
 image="$(docker image inspect "${1:?Provide a local candidate image}" --format '{{.Id}}')"
 test "$(docker image inspect "$image" --format '{{.Config.User}}')" = redis
 volume=""
+data=""
 container=""
 
 cleanup() {
@@ -13,6 +14,9 @@ cleanup() {
     trap - EXIT
     if [[ -n "$container" ]]; then
         docker rm -fv "$container" >/dev/null || status=1
+    fi
+    if [[ -n "$data" ]]; then
+        docker volume rm "$data" >/dev/null || status=1
     fi
     if [[ -n "$volume" ]]; then
         docker volume rm "$volume" >/dev/null || status=1
@@ -41,17 +45,36 @@ printf 'user default off\nuser labmanager on #%s ~labmanager:ratelimit:* -@all +
         test "$(stat -c "%a" /data/users.acl)" = 640
     '
 
-# The image declares a separate anonymous volume at /data for AOF.
-container="$(docker run -d "${isolation[@]}" -v "$volume:/etc/redis:ro" "$image" \
+# Match the explicit writable /data mount in Compose. Docker may make an
+# implicit image volume read-only when the root filesystem is read-only.
+data="$(docker volume create)"
+[[ "$data" =~ ^[0-9a-f]{64}$ ]]
+docker run --rm "${isolation[@]}" -v "$data:/data:rw" --entrypoint sh "$image" -ec '
+    test -w /data
+    test ! -w /etc
+'
+
+container="$(docker run -d "${isolation[@]}" -v "$data:/data:rw" -v "$volume:/etc/redis:ro" "$image" \
     redis-server --protected-mode yes --appendonly yes --appendfsync everysec \
     --maxmemory 64mb --maxmemory-policy noeviction --aclfile /etc/redis/users.acl)"
 [[ "$container" =~ ^[0-9a-f]{64}$ ]]
 cli() {
-    docker exec -e REDISCLI_AUTH "$container" redis-cli --raw --user labmanager "$@"
+    printf '%s\n' "$REDISCLI_AUTH" | docker exec -i "$container" sh -ec '
+        IFS= read -r REDISCLI_AUTH
+        export REDISCLI_AUTH
+        exec redis-cli --raw --user labmanager "$@"
+    ' sh "$@"
 }
 ready() {
     for _ in {1..30}; do
-        if [[ "$(cli ping 2>/dev/null)" = PONG ]]; then return 0; fi
+        if [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]]; then
+            echo "::error::Redis fixture exited before readiness" >&2
+            return 1
+        fi
+        case "$(cli ping 2>/dev/null)" in
+            PONG) return 0 ;;
+            NOAUTH*|WRONGPASS*) echo "::error::Redis fixture authentication rejected" >&2; return 1 ;;
+        esac
         sleep 1
     done
     return 1
